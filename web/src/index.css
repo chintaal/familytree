@@ -292,4 +292,160 @@ a { color: inherit; text-decoration: none; }
 .react-flow__handle { opacity: 0; pointer-events: none; border: none; min-width: 1px; min-height: 1px; }
 .react-flow__node { cursor: pointer; }
 .react-flow__node.dragging { cursor: grabbing; }
-.react-flow__node.selected .rf-card { box-shadow: var(--shadow-glow); border-color: var(--color-primary); }
+.react-flow__node.selected .rf-card {
+  box-shadow: var(--shadow-glow), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  border-color: color-mix(in srgb, var(--node-tint, var(--color-primary)) 55%, var(--color-primary));
+}
+
+/* --------------------------- tree person nodes --------------------------- */
+.rf-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--node-tint, var(--color-unknown)) 14%, var(--glass));
+  backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  border: 1px solid color-mix(in srgb, var(--node-tint, var(--color-border)) 38%, var(--color-border));
+  box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  transition: box-shadow .15s, border-color .15s, transform .15s;
+}
+.rf-card__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 12px 16px 10px;
+}
+.rf-card__name {
+  font-weight: 750;
+  font-size: 15.5px;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-text);
+}
+.rf-card__sub {
+  font-size: 12px;
+  color: var(--color-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rf-card__dates {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.rf-card__date {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rf-card__date--birth { color: var(--color-good); }
+.rf-card__date--death { color: var(--color-muted); }
+.rf-card__date--death[data-deceased] { color: var(--color-bad); }
+.rf-card__date-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: currentColor;
+}
+.rf-card__accents {
+  display: flex;
+  height: 4px;
+  flex-shrink: 0;
+}
+.rf-card__accent { flex: 1; transition: opacity .2s; }
+.rf-card__accent--birth { background: var(--color-good); }
+.rf-card__accent--death {
+  background: var(--color-bad);
+  opacity: 0.18;
+}
+.rf-card__accent--death[data-active] { opacity: 1; }
+
+/* --------------------------- view menu --------------------------- */
+.view-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 280px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 30;
+}
+.view-menu-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--color-border);
+  margin-bottom: 2px;
+}
+.view-menu-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: default;
+}
+.view-menu-row-col { flex-direction: column; align-items: stretch; gap: 6px; }
+.view-menu-label { display: block; font-size: 12.5px; font-weight: 600; color: var(--color-text); }
+.view-menu-hint { display: block; font-size: 11px; color: var(--color-faint); margin-top: 1px; }
+.view-menu-value { font-size: 12px; color: var(--color-muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+.view-menu-range-head { display: flex; justify-content: space-between; align-items: baseline; }
+.view-range {
+  width: 100%;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+.view-toggle {
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-2);
+  position: relative;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background .15s, border-color .15s;
+}
+.view-toggle::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--color-muted);
+  transition: transform .15s, background .15s;
+}
+.view-toggle.on {
+  background: color-mix(in srgb, var(--color-primary) 25%, var(--color-surface-2));
+  border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border));
+}
+.view-toggle.on::after {
+  transform: translateX(16px);
+  background: var(--color-primary);
+}
+.active-view-btn {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface-2));
+}

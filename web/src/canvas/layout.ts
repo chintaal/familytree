@@ -4,22 +4,36 @@ import type { FlowModel, FNode } from "./model.ts";
 
 export type Dir = "TB" | "LR";
 
-export const NODE_W = 200;
-export const NODE_H = 66;
+/** @deprecated use layoutFlow with explicit dimensions */
+export const NODE_W = 252;
+export const NODE_H = 104;
 
 export interface PersonNodeData extends FNode {
   dir: Dir;
+  nodeW: number;
+  nodeH: number;
+  showDates: boolean;
+  showSubtitle: boolean;
   [key: string]: unknown;
 }
 
 /** Run dagre over the parent edges only, then emit React Flow nodes/edges. */
-export function layoutFlow(model: FlowModel, dir: Dir): { nodes: Node[]; edges: Edge[] } {
+export function layoutFlow(
+  model: FlowModel,
+  dir: Dir,
+  nodeW: number,
+  nodeH: number,
+  spacing = 1,
+  showDates = true,
+  showSubtitle = true,
+): { nodes: Node[]; edges: Edge[] } {
   const g = new dagre.graphlib.Graph();
-  g.setGraph({ rankdir: dir, nodesep: dir === "TB" ? 28 : 22, ranksep: dir === "TB" ? 78 : 120, marginx: 40, marginy: 40 });
+  const nodesep = Math.round((dir === "TB" ? 28 : 22) * spacing);
+  const ranksep = Math.round((dir === "TB" ? 78 : 120) * spacing);
+  g.setGraph({ rankdir: dir, nodesep, ranksep, marginx: 40, marginy: 40 });
   g.setDefaultEdgeLabel(() => ({}));
 
-  for (const n of model.nodes) g.setNode(n.id, { width: NODE_W, height: NODE_H });
-  // only parent edges drive ranking; spouse links float
+  for (const n of model.nodes) g.setNode(n.id, { width: nodeW, height: nodeH });
   for (const e of model.edges) {
     if (e.kind === "parent" && g.hasNode(e.source) && g.hasNode(e.target)) g.setEdge(e.source, e.target);
   }
@@ -31,8 +45,8 @@ export function layoutFlow(model: FlowModel, dir: Dir): { nodes: Node[]; edges: 
     return {
       id: n.id,
       type: "person",
-      position: { x: (p?.x ?? 0) - NODE_W / 2, y: (p?.y ?? 0) - NODE_H / 2 },
-      data: { ...n, dir } as PersonNodeData,
+      position: { x: (p?.x ?? 0) - nodeW / 2, y: (p?.y ?? 0) - nodeH / 2 },
+      data: { ...n, dir, nodeW, nodeH, showDates, showSubtitle } as PersonNodeData,
     };
   });
 

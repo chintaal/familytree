@@ -4,11 +4,13 @@ import { useQuery } from "@tanstack/react-query";
 import type { Person } from "@ft/shared";
 import { api } from "../lib/api.ts";
 import { genderColor, initials } from "../lib/format.ts";
+import { useViewPrefsState, ViewPrefsContext } from "../lib/viewPrefs.ts";
 import { FamilyCanvas } from "../canvas/FamilyCanvas.tsx";
 import { fromGraph, fromTree, fromAncestors, type FlowModel } from "../canvas/model.ts";
 import { Inspector } from "../components/Inspector.tsx";
 import { Icon, type AppIconName } from "../components/icons.tsx";
 import { HoverTip } from "../components/HoverTip.tsx";
+import { ViewMenu } from "../components/ViewMenu.tsx";
 
 type View = "graph" | "tree" | "pedigree" | "grid";
 const EMPTY: FlowModel = { nodes: [], edges: [] };
@@ -20,6 +22,8 @@ const VIEWS: { id: View; label: string; icon: AppIconName; description: string }
 ];
 
 export function StudioHub() {
+  const viewPrefsState = useViewPrefsState();
+  const { prefs } = viewPrefsState;
   const [params, setParams] = useSearchParams();
   const [view, setView] = useState<View>("graph");
   const [side, setSide] = useState("");
@@ -51,15 +55,30 @@ export function StudioHub() {
   }, [params]);
 
   const graphQ = useQuery({ queryKey: ["graph", side], queryFn: () => api.graph(side || undefined), enabled: view === "graph" && !!side });
-  const treeQ = useQuery({ queryKey: ["tree", focusPid], queryFn: () => api.tree(focusPid), enabled: view === "tree" && !!focusPid });
-  const pedQ = useQuery({ queryKey: ["ancestors", focusPid], queryFn: () => api.ancestors(focusPid), enabled: view === "pedigree" && !!focusPid });
+  const treeQ = useQuery({ queryKey: ["tree", focusPid, prefs.treeDepth], queryFn: () => api.tree(focusPid, prefs.treeDepth), enabled: view === "tree" && !!focusPid });
+  const pedQ = useQuery({ queryKey: ["ancestors", focusPid, prefs.treeDepth], queryFn: () => api.ancestors(focusPid, prefs.treeDepth), enabled: view === "pedigree" && !!focusPid });
 
   const model = useMemo<FlowModel>(() => {
-    if (view === "graph") return graphQ.data ? fromGraph(graphQ.data) : EMPTY;
-    if (view === "tree") return treeQ.data ? fromTree(treeQ.data) : EMPTY;
-    if (view === "pedigree") return pedQ.data ? fromAncestors(pedQ.data) : EMPTY;
-    return EMPTY;
-  }, [view, graphQ.data, treeQ.data, pedQ.data]);
+    let m: FlowModel;
+    if (view === "graph") m = graphQ.data ? fromGraph(graphQ.data) : EMPTY;
+    else if (view === "tree") m = treeQ.data ? fromTree(treeQ.data) : EMPTY;
+    else if (view === "pedigree") m = pedQ.data ? fromAncestors(pedQ.data) : EMPTY;
+    else return EMPTY;
+
+    if (!personMap.size) return m;
+    return {
+      ...m,
+      nodes: m.nodes.map((n) => {
+        const p = personMap.get(n.id);
+        if (!p) return n;
+        return {
+          ...n,
+          dob: n.dob ?? p.dob,
+          alive: n.alive ?? p.alive,
+        };
+      }),
+    };
+  }, [view, graphQ.data, treeQ.data, pedQ.data, personMap]);
 
   const dir = view === "pedigree" ? "LR" : "TB";
   const busy = (view === "graph" && graphQ.isFetching) || (view === "tree" && treeQ.isFetching) || (view === "pedigree" && pedQ.isFetching);
@@ -70,6 +89,7 @@ export function StudioHub() {
   const selectPid = (pid: string | null) => { setCreating(false); setSelectedPid(pid); };
 
   return (
+    <ViewPrefsContext.Provider value={viewPrefsState}>
     <div style={{ position: "relative", flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
       {/* floating toolbar */}
       <div style={{ position: "absolute", top: 14, left: 14, right: 14, zIndex: 15, display: "flex", alignItems: "center", gap: 12, pointerEvents: "none", flexWrap: "wrap" }}>
@@ -109,7 +129,8 @@ export function StudioHub() {
           </div>
         )}
 
-        <div style={{ marginLeft: "auto", display: "flex", gap: 8, pointerEvents: "auto" }}>
+        <div style={{ marginLeft: "auto", display: "flex", gap: 8, pointerEvents: "auto", alignItems: "center" }}>
+          {view !== "grid" && <ViewMenu showDepth={view === "tree" || view === "pedigree"} />}
           {busy && <div className="panel" style={{ padding: "7px 12px", fontSize: 12.5, color: "var(--color-muted)" }}>Laying out…</div>}
           {view !== "grid" && <div className="panel" style={{ padding: "7px 12px", fontSize: 12.5, color: "var(--color-muted)" }}>{model.nodes.length} nodes</div>}
         </div>
@@ -140,6 +161,7 @@ export function StudioHub() {
         </div>
       </div>
     </div>
+    </ViewPrefsContext.Provider>
   );
 }
 

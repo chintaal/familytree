@@ -6,6 +6,7 @@ export interface FNode {
   name: string;
   gender: Gender;
   alive: boolean | null;
+  dob: string | null;
   side: string | null;
   sub: string | null;
   gen?: number;
@@ -31,6 +32,7 @@ export function fromGraph(g: GraphData): FlowModel {
       name: n.label,
       gender: n.gender,
       alive: n.alive,
+      dob: n.dob ?? null,
       side: n.side,
       sub: n.id,
     })),
@@ -48,6 +50,7 @@ export function fromTree(root: TreeNode): FlowModel {
       name: n.name,
       gender: n.gender,
       alive: n.alive,
+      dob: n.dob,
       side: null,
       sub: n.spouse ? `⚭ ${n.spouse.name}` : n.pid,
       gen: n.depth,
@@ -71,6 +74,7 @@ export function fromAncestors(root: AncestorNode): FlowModel {
       name: n.name,
       gender: n.gender,
       alive: null,
+      dob: n.dob,
       side: null,
       sub: n.generation === 0 ? "self" : `gen +${n.generation}`,
       gen: n.generation,
@@ -85,6 +89,4 @@ export function fromAncestors(root: AncestorNode): FlowModel {
   return { nodes, edges };
 }
 
-export function genderHex(g: Gender): string {
-  return g === "M" ? "#5b9bd5" : g === "F" ? "#e07a9b" : "#8a93a3";
-}
+export { genderHex } from "../lib/format.ts";

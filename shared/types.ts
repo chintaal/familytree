@@ -62,7 +62,7 @@ export interface AncestorNode {
 }
 
 export interface GraphData {
-  nodes: { id: string; label: string; gender: Gender; side: string | null; alive: boolean | null }[];
+  nodes: { id: string; label: string; gender: Gender; side: string | null; alive: boolean | null; dob: string | null }[];
   edges: { id: string; source: string; target: string; kind: "parent" | "spouse" }[];
 }
 

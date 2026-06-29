@@ -1,64 +1,45 @@
 import { memo } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { genderColor, initials } from "../lib/format.ts";
-import { NODE_W, NODE_H, type PersonNodeData } from "./layout.ts";
-
-function aliveColor(alive: boolean | null): string {
-  if (alive === true) return "var(--color-good)";
-  if (alive === false) return "var(--color-faint)";
-  return "transparent";
-}
+import { formatDate, formatDeath, genderHex } from "../lib/format.ts";
+import type { PersonNodeData } from "./layout.ts";
 
 function PersonNodeBase({ data }: NodeProps) {
   const d = data as PersonNodeData;
-  const color = genderColor(d.gender);
+  const tint = genderHex(d.gender);
+  const deceased = d.alive === false;
+  const w = d.nodeW ?? 252;
+  const h = d.nodeH ?? 104;
 
   return (
     <div
       className="rf-card"
       style={{
-        width: NODE_W,
-        height: NODE_H,
-        display: "flex",
-        alignItems: "center",
-        gap: 10,
-        padding: "0 12px 0 0",
-        borderRadius: 13,
-        background: "var(--color-surface)",
-        border: "1px solid var(--color-border)",
-        boxShadow: "var(--shadow-sm)",
-        overflow: "hidden",
-        transition: "box-shadow .15s, border-color .15s",
+        width: w,
+        height: h,
+        ["--node-tint" as string]: tint,
       }}
     >
-      <span style={{ width: 4, height: "100%", background: color, flexShrink: 0 }} />
-      <span
-        style={{
-          width: 38, height: 38, borderRadius: "50%", flexShrink: 0,
-          background: color, color: "#0b0e13",
-          display: "grid", placeItems: "center", fontSize: 13, fontWeight: 800,
-        }}
-      >
-        {initials(d.name)}
-      </span>
-      <span style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 700, fontSize: 13.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-          {d.name}
-        </div>
-        <div style={{ fontSize: 11.5, color: "var(--color-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-          {d.sub}
-        </div>
-      </span>
-      {d.alive !== null && (
-        <span
-          title={d.alive ? "Living" : "Deceased"}
-          style={{
-            width: 9, height: 9, borderRadius: "50%", flexShrink: 0,
-            background: d.alive ? aliveColor(d.alive) : "transparent",
-            border: d.alive ? "none" : `1.5px solid ${aliveColor(d.alive)}`,
-          }}
-        />
-      )}
+      <div className="rf-card__body">
+        <div className="rf-card__name">{d.name}</div>
+        {d.showSubtitle && d.sub && <div className="rf-card__sub">{d.sub}</div>}
+        {d.showDates && (
+          <div className="rf-card__dates">
+            <span className="rf-card__date rf-card__date--birth">
+              <span className="rf-card__date-dot" />
+              {formatDate(d.dob)}
+            </span>
+            <span className="rf-card__date rf-card__date--death" data-deceased={deceased || undefined}>
+              <span className="rf-card__date-dot" />
+              {formatDeath(d.alive)}
+            </span>
+          </div>
+        )}
+      </div>
+
+      <div className="rf-card__accents" aria-hidden>
+        <span className="rf-card__accent rf-card__accent--birth" />
+        <span className="rf-card__accent rf-card__accent--death" data-active={deceased || undefined} />
+      </div>
 
       <Handle id="tt" type="target" position={Position.Top} />
       <Handle id="bs" type="source" position={Position.Bottom} />

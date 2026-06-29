@@ -445,7 +445,7 @@ export function graphData(side?: string): GraphData {
   for (const p of idx.byPid.values()) {
     if (!include(p)) continue;
     present.add(p.pid);
-    nodes.push({ id: p.pid, label: p.name, gender: p.gender, side: p.whoseSide, alive: p.alive });
+    nodes.push({ id: p.pid, label: p.name, gender: p.gender, side: p.whoseSide, alive: p.alive, dob: p.dob });
   }
   const spouseSeen = new Set<string>();
   for (const p of idx.byPid.values()) {
