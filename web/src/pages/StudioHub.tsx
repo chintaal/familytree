@@ -7,15 +7,16 @@ import { genderColor, initials } from "../lib/format.ts";
 import { FamilyCanvas } from "../canvas/FamilyCanvas.tsx";
 import { fromGraph, fromTree, fromAncestors, type FlowModel } from "../canvas/model.ts";
 import { Inspector } from "../components/Inspector.tsx";
-import { Icon, IconLabel, type AppIconName } from "../components/icons.tsx";
+import { Icon, type AppIconName } from "../components/icons.tsx";
+import { HoverTip } from "../components/HoverTip.tsx";
 
 type View = "graph" | "tree" | "pedigree" | "grid";
 const EMPTY: FlowModel = { nodes: [], edges: [] };
-const VIEWS: { id: View; label: string; icon: AppIconName }[] = [
-  { id: "graph", label: "Graph", icon: "graph" },
-  { id: "tree", label: "Tree", icon: "tree" },
-  { id: "pedigree", label: "Pedigree", icon: "pedigree" },
-  { id: "grid", label: "Grid", icon: "grid" },
+const VIEWS: { id: View; label: string; icon: AppIconName; description: string }[] = [
+  { id: "graph", label: "Graph", icon: "graph", description: "Explore family connections across branches" },
+  { id: "tree", label: "Tree", icon: "tree", description: "Descendant tree rooted at a chosen person" },
+  { id: "pedigree", label: "Pedigree", icon: "pedigree", description: "Ancestor chart showing parents and grandparents" },
+  { id: "grid", label: "Grid", icon: "grid", description: "Searchable table of all family members" },
 ];
 
 export function StudioHub() {
@@ -75,9 +76,16 @@ export function StudioHub() {
         <div className="panel" style={{ display: "flex", alignItems: "center", gap: 6, padding: 5, pointerEvents: "auto" }}>
           <div className="seg" style={{ border: "none", background: "transparent", padding: 0 }}>
             {VIEWS.map((v) => (
-              <button key={v.id} className={"seg-item" + (view === v.id ? " active" : "")} onClick={() => setView(v.id)}>
-                <IconLabel name={v.icon} size={15} gap={6}>{v.label}</IconLabel>
-              </button>
+              <HoverTip key={v.id} title={v.label} description={v.description} side="top">
+                <button
+                  className={"seg-item seg-item-col" + (view === v.id ? " active" : "")}
+                  onClick={() => setView(v.id)}
+                  aria-pressed={view === v.id}
+                >
+                  <Icon name={v.icon} size={16} />
+                  <span className="icon-nav-label">{v.label}</span>
+                </button>
+              </HoverTip>
             ))}
           </div>
         </div>

@@ -1,33 +1,46 @@
 import { useEffect, useState } from "react";
-import { Outlet, NavLink, useNavigate, useLocation } from "react-router-dom";
+import { Outlet, useNavigate, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api.ts";
 import { useTheme } from "../lib/theme.ts";
 import { CommandPalette } from "./CommandPalette.tsx";
 import { Icon, IconLabel, Icons, type AppIconName } from "./icons.tsx";
+import { IconNavItem } from "./IconNavItem.tsx";
+import { HoverTip } from "./HoverTip.tsx";
 
-const rail: { to: string; label: string; icon: AppIconName; end?: boolean }[] = [
-  { to: "/", label: "Studio", icon: "studio", end: true },
-  { to: "/data", label: "People", icon: "people" },
-  { to: "/path", label: "Relate", icon: "relate" },
-  { to: "/quality", label: "Quality", icon: "quality" },
-  { to: "/import-export", label: "Import / Export", icon: "importExport" },
+const rail: { to: string; label: string; icon: AppIconName; description: string; end?: boolean }[] = [
+  {
+    to: "/",
+    label: "Studio",
+    icon: "studio",
+    description: "Interactive canvas for graph, tree, and pedigree views",
+    end: true,
+  },
+  {
+    to: "/data",
+    label: "People",
+    icon: "people",
+    description: "Browse, search, and edit everyone in your family",
+  },
+  {
+    to: "/path",
+    label: "Relate",
+    icon: "relate",
+    description: "Find how any two people are connected",
+  },
+  {
+    to: "/quality",
+    label: "Quality",
+    icon: "quality",
+    description: "Spot missing dates, genders, and data inconsistencies",
+  },
+  {
+    to: "/import-export",
+    label: "Import",
+    icon: "importExport",
+    description: "Upload your workbook or export to Excel, CSV, or GEDCOM",
+  },
 ];
-
-function RailLink({ to, label, icon, end }: { to: string; label: string; icon: AppIconName; end?: boolean }) {
-  return (
-    <NavLink to={to} end={end} title={label}
-      style={({ isActive }) => ({
-        position: "relative", display: "grid", placeItems: "center", width: 44, height: 44, borderRadius: 12,
-        color: isActive ? "var(--color-primary)" : "var(--color-muted)",
-        background: isActive ? "var(--color-surface-2)" : "transparent",
-        border: isActive ? "1px solid var(--color-border)" : "1px solid transparent",
-      })}
-    >
-      <Icon name={icon} size={20} />
-    </NavLink>
-  );
-}
 
 export function StudioShell() {
   const navigate = useNavigate();
@@ -49,15 +62,25 @@ export function StudioShell() {
   return (
     <div style={{ display: "flex", height: "100vh", overflow: "hidden" }}>
       {/* icon rail */}
-      <aside style={{ width: 64, flexShrink: 0, borderRight: "1px solid var(--color-border)", background: "var(--color-surface)", display: "flex", flexDirection: "column", alignItems: "center", padding: "14px 0", gap: 6 }}>
-        <div style={{ marginBottom: 8, color: "var(--color-primary)" }} title="FamilyTree Studio">
-          <Icons.logo size={26} strokeWidth={1.65} />
-        </div>
-        {rail.map((r) => <RailLink key={r.to} {...r} />)}
-        <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 6 }}>
-          <button className="icon-btn" onClick={toggle} title="Toggle theme" style={{ width: 44, height: 44, display: "grid", placeItems: "center", color: "var(--color-muted)" }}>
-            <Icon name={theme === "dark" ? "themeLight" : "themeDark"} size={18} />
-          </button>
+      <aside style={{ width: 80, flexShrink: 0, borderRight: "1px solid var(--color-border)", background: "var(--color-surface)", display: "flex", flexDirection: "column", alignItems: "center", padding: "12px 0 14px", gap: 2 }}>
+        <HoverTip title="FamilyTree" description="Your family tree workspace — start here">
+          <div className="icon-nav-item" style={{ cursor: "default", marginBottom: 4 }}>
+            <span className="icon-nav-icon active" style={{ color: "var(--color-primary)" }}>
+              <Icons.logo size={24} strokeWidth={1.65} />
+            </span>
+            <span className="icon-nav-label active">Home</span>
+          </div>
+        </HoverTip>
+
+        {rail.map((r) => <IconNavItem key={r.to} {...r} />)}
+
+        <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 2 }}>
+          <IconNavItem
+            icon={theme === "dark" ? "themeLight" : "themeDark"}
+            label="Theme"
+            description="Switch between light and dark appearance"
+            onClick={toggle}
+          />
         </div>
       </aside>
 
