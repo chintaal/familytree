@@ -36,10 +36,13 @@ function PersonNodeBase({ data }: NodeProps) {
         )}
       </div>
 
-      <div className="rf-card__accents" aria-hidden>
-        <span className="rf-card__accent rf-card__accent--birth" />
-        <span className="rf-card__accent rf-card__accent--death" data-active={deceased || undefined} />
-      </div>
+      <div
+        className="rf-card__status"
+        aria-hidden
+        data-living={d.alive === true ? "" : undefined}
+        data-deceased={deceased ? "" : undefined}
+        title={d.alive === true ? "Living" : deceased ? "Deceased" : undefined}
+      />
 
       <Handle id="tt" type="target" position={Position.Top} />
       <Handle id="bs" type="source" position={Position.Bottom} />

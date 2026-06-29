@@ -365,18 +365,13 @@ a { color: inherit; text-decoration: none; }
   flex-shrink: 0;
   background: currentColor;
 }
-.rf-card__accents {
-  display: flex;
+.rf-card__status {
   height: 4px;
   flex-shrink: 0;
+  background: var(--color-border);
 }
-.rf-card__accent { flex: 1; transition: opacity .2s; }
-.rf-card__accent--birth { background: var(--color-good); }
-.rf-card__accent--death {
-  background: var(--color-bad);
-  opacity: 0.18;
-}
-.rf-card__accent--death[data-active] { opacity: 1; }
+.rf-card__status[data-living] { background: var(--color-good); }
+.rf-card__status[data-deceased] { background: var(--color-bad); }
 
 /* --------------------------- view menu --------------------------- */
 .view-menu {
