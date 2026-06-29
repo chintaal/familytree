@@ -19,8 +19,8 @@ function PersonNodeBase({ data }: NodeProps) {
         ["--node-tint" as string]: tint,
       }}
     >
-      <div className="rf-card__body">
-        <div className="rf-card__name">{d.name}</div>
+      <div className="rf-card__name">{d.name}</div>
+      <div className="rf-card__meta">
         {d.showSubtitle && d.sub && <div className="rf-card__sub">{d.sub}</div>}
         {d.showDates && (
           <div className="rf-card__dates">

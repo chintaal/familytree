@@ -15,9 +15,9 @@ export interface ViewPrefs {
 }
 
 export const NODE_SIZES: Record<NodeSize, { w: number; h: number }> = {
-  compact: { w: 200, h: 84 },
-  normal: { w: 252, h: 104 },
-  large: { w: 308, h: 124 },
+  compact: { w: 200, h: 96 },
+  normal: { w: 252, h: 118 },
+  large: { w: 308, h: 138 },
 };
 
 export const DEFAULT_VIEW_PREFS: ViewPrefs = {
