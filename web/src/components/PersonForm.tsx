@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Person, PersonView, Gender } from "@ft/shared";
 import { api } from "../lib/api.ts";
 import { PersonPicker } from "./PersonPicker.tsx";
+import { IconLabel } from "./icons.tsx";
 
 interface Props {
   mode: "create" | "edit";
@@ -162,7 +163,7 @@ export function PersonForm({ mode, initial, onDone, onCancel, onDeleted }: Props
           style={{ alignSelf: "flex-start" }}
           onClick={() => { if (confirm(`Delete ${initial?.name}? This cannot be undone.`)) remove.mutate(); }}
         >
-          🗑 Delete person
+          <IconLabel name="delete" size={14}>Delete person</IconLabel>
         </button>
       )}
     </form>

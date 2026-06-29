@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api.ts";
 import { genderColor, genderLabel } from "../lib/format.ts";
+import { IconLabel, PageHeading } from "../components/icons.tsx";
 
 export function DataGridPage() {
   const navigate = useNavigate();
@@ -25,10 +26,10 @@ export function DataGridPage() {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14, height: "calc(100vh - 90px)" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <h1 style={{ margin: 0, fontSize: 22 }}>📇 All People</h1>
+        <PageHeading name="people">All People</PageHeading>
         <span className="chip">{rows.length}</span>
         <input className="input" style={{ maxWidth: 280, marginLeft: 12 }} placeholder="Filter by name, ID or place…" value={filter} onChange={(e) => setFilter(e.target.value)} />
-        <button className="btn btn-primary" style={{ marginLeft: "auto" }} onClick={() => create.mutate()}>+ Add person</button>
+        <button className="btn btn-primary" style={{ marginLeft: "auto" }} onClick={() => create.mutate()}><IconLabel name="add" size={15}>Add person</IconLabel></button>
       </div>
 
       <div className="card" style={{ flex: 1, overflow: "auto" }}>

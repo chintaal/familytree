@@ -1,6 +1,7 @@
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api.ts";
+import { PageHeading } from "../components/icons.tsx";
 
 export function CousinsPage() {
   const { pid = "" } = useParams();
@@ -17,7 +18,7 @@ export function CousinsPage() {
   return (
     <div style={{ maxWidth: 900, display: "flex", flexDirection: "column", gap: 16 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <h1 style={{ margin: 0, fontSize: 22 }}>👨‍👩‍👧 Cousins of {person?.name ?? "…"}</h1>
+        <PageHeading name="cousins">Cousins of {person?.name ?? "…"}</PageHeading>
         <button className="btn" style={{ marginLeft: "auto" }} onClick={() => navigate(`/person/${pid}`)}>Profile</button>
       </div>
       {isLoading && <div style={{ color: "var(--color-muted)" }}>Computing cousins…</div>}

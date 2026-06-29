@@ -4,6 +4,7 @@ import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import type { Person } from "@ft/shared";
 import { api, type Relatives } from "../lib/api.ts";
 import { genderColor, genderLabel, initials } from "../lib/format.ts";
+import { IconLabel } from "../components/icons.tsx";
 
 function Avatar({ name, gender, size = 64 }: { name: string; gender: Person["gender"]; size?: number }) {
   return (
@@ -88,7 +89,7 @@ export function PersonPage() {
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <button className="btn" onClick={() => { setDraft(person); setEditing((e) => !e); }}>
-              {editing ? "Cancel" : "✏️ Edit"}
+              {editing ? "Cancel" : <IconLabel name="edit" size={14}>Edit</IconLabel>}
             </button>
           </div>
         </div>
@@ -131,9 +132,9 @@ export function PersonPage() {
         )}
 
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <button className="btn btn-primary" onClick={() => navigate(`/tree/${pid}`)}>🌳 Descendant tree</button>
-          <button className="btn" onClick={() => navigate(`/pedigree/${pid}`)}>👆 Ancestors</button>
-          <button className="btn" onClick={() => navigate(`/cousins/${pid}`)}>👨‍👩‍👧 Cousins</button>
+          <button className="btn btn-primary" onClick={() => navigate(`/tree/${pid}`)}><IconLabel name="tree" size={15}>Descendant tree</IconLabel></button>
+          <button className="btn" onClick={() => navigate(`/pedigree/${pid}`)}><IconLabel name="pedigree" size={15}>Ancestors</IconLabel></button>
+          <button className="btn" onClick={() => navigate(`/cousins/${pid}`)}><IconLabel name="cousins" size={15}>Cousins</IconLabel></button>
         </div>
 
         {relatives && relatives.children.length > 0 && (

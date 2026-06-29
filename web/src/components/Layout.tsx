@@ -2,14 +2,15 @@ import { Outlet, NavLink, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api.ts";
 import { PersonSearch } from "./PersonSearch.tsx";
+import { Icon, Icons, type AppIconName } from "./icons.tsx";
 
-const nav = [
-  { to: "/", label: "Dashboard", icon: "📊", end: true },
-  { to: "/data", label: "All People", icon: "📇" },
-  { to: "/graph", label: "Family Graph", icon: "🕸️" },
-  { to: "/path", label: "How Related?", icon: "🔗" },
-  { to: "/quality", label: "Data Quality", icon: "🧹" },
-  { to: "/import-export", label: "Import / Export", icon: "📦" },
+const nav: { to: string; label: string; icon: AppIconName; end?: boolean }[] = [
+  { to: "/", label: "Dashboard", icon: "dashboard", end: true },
+  { to: "/data", label: "All People", icon: "people" },
+  { to: "/graph", label: "Family Graph", icon: "graph" },
+  { to: "/path", label: "How Related?", icon: "relate" },
+  { to: "/quality", label: "Data Quality", icon: "quality" },
+  { to: "/import-export", label: "Import / Export", icon: "importExport" },
 ];
 
 export function Layout() {
@@ -25,7 +26,9 @@ export function Layout() {
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 22, padding: "4px 6px" }}>
-          <span style={{ fontSize: 26 }}>🌳</span>
+          <span style={{ color: "var(--color-primary)" }}>
+            <Icons.logo size={26} strokeWidth={1.65} />
+          </span>
           <div>
             <div style={{ fontWeight: 800, fontSize: 17, letterSpacing: 0.2 }}>Family Tree</div>
             <div style={{ fontSize: 11, color: "var(--color-muted)" }}>
@@ -47,7 +50,7 @@ export function Layout() {
                 color: isActive ? "var(--color-primary)" : "var(--color-text)",
               })}
             >
-              <span style={{ width: 20, textAlign: "center" }}>{n.icon}</span>
+              <Icon name={n.icon} size={18} style={{ flexShrink: 0, opacity: 0.85 }} />
               {n.label}
             </NavLink>
           ))}

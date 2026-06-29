@@ -3,12 +3,13 @@ import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api.ts";
 import { genderColor, initials } from "../lib/format.ts";
+import { Icon, type AppIconName } from "./icons.tsx";
 
 interface Cmd {
   id: string;
   label: string;
   hint?: string;
-  icon: string;
+  icon: AppIconName;
   group: string;
   run: () => void;
 }
@@ -32,17 +33,17 @@ export function CommandPalette({ open, onClose, onToggleTheme }: { open: boolean
   const go = (to: string) => { navigate(to); onClose(); };
 
   const commands: Cmd[] = useMemo(() => [
-    { id: "studio", label: "Open Studio canvas", icon: "✦", group: "Navigate", run: () => go("/?view=graph") },
-    { id: "v-graph", label: "Switch to Graph view", icon: "🕸️", group: "Views", run: () => go("/?view=graph") },
-    { id: "v-tree", label: "Switch to Descendant Tree", icon: "🌳", group: "Views", run: () => go("/?view=tree") },
-    { id: "v-ped", label: "Switch to Pedigree", icon: "👆", group: "Views", run: () => go("/?view=pedigree") },
-    { id: "v-grid", label: "Switch to Data Grid", icon: "▦", group: "Views", run: () => go("/?view=grid") },
-    { id: "add", label: "Add a new person", hint: "Create", icon: "＋", group: "Actions", run: () => go("/?new=1") },
-    { id: "theme", label: "Toggle light / dark theme", icon: "◐", group: "Actions", run: () => { onToggleTheme(); onClose(); } },
-    { id: "people", label: "All people", icon: "📇", group: "Navigate", run: () => go("/data") },
-    { id: "relate", label: "How are two people related?", icon: "🔗", group: "Navigate", run: () => go("/path") },
-    { id: "quality", label: "Data quality report", icon: "🧹", group: "Navigate", run: () => go("/quality") },
-    { id: "io", label: "Import / Export", icon: "📦", group: "Navigate", run: () => go("/import-export") },
+    { id: "studio", label: "Open Studio canvas", icon: "studio", group: "Navigate", run: () => go("/?view=graph") },
+    { id: "v-graph", label: "Switch to Graph view", icon: "graph", group: "Views", run: () => go("/?view=graph") },
+    { id: "v-tree", label: "Switch to Descendant Tree", icon: "tree", group: "Views", run: () => go("/?view=tree") },
+    { id: "v-ped", label: "Switch to Pedigree", icon: "pedigree", group: "Views", run: () => go("/?view=pedigree") },
+    { id: "v-grid", label: "Switch to Data Grid", icon: "grid", group: "Views", run: () => go("/?view=grid") },
+    { id: "add", label: "Add a new person", hint: "Create", icon: "add", group: "Actions", run: () => go("/?new=1") },
+    { id: "theme", label: "Toggle light / dark theme", icon: "themeToggle", group: "Actions", run: () => { onToggleTheme(); onClose(); } },
+    { id: "people", label: "All people", icon: "people", group: "Navigate", run: () => go("/data") },
+    { id: "relate", label: "How are two people related?", icon: "relate", group: "Navigate", run: () => go("/path") },
+    { id: "quality", label: "Data quality report", icon: "quality", group: "Navigate", run: () => go("/quality") },
+    { id: "io", label: "Import / Export", icon: "importExport", group: "Navigate", run: () => go("/import-export") },
     // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [navigate, onToggleTheme]);
 
@@ -52,7 +53,7 @@ export function CommandPalette({ open, onClose, onToggleTheme }: { open: boolean
     id: `p-${p.pid}`,
     label: p.name,
     hint: p.pid + (p.place ? ` · ${p.place}` : ""),
-    icon: "",
+    icon: "people",
     group: "People",
     run: () => go(`/?focus=${p.pid}`),
   }));
@@ -84,7 +85,7 @@ export function CommandPalette({ open, onClose, onToggleTheme }: { open: boolean
     >
       <div className="panel scale-in" style={{ width: "min(620px, 92vw)", height: "fit-content", maxHeight: "70vh", display: "flex", flexDirection: "column", overflow: "hidden" }} onMouseDown={(e) => e.stopPropagation()}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "14px 16px", borderBottom: "1px solid var(--color-border)" }}>
-          <span style={{ fontSize: 17, color: "var(--color-muted)" }}>⌕</span>
+          <Icon name="search" size={17} style={{ color: "var(--color-muted)" }} />
           <input
             ref={inputRef}
             value={q}
@@ -115,7 +116,7 @@ export function CommandPalette({ open, onClose, onToggleTheme }: { open: boolean
                 >
                   {it.id.startsWith("p-")
                     ? <span style={{ width: 26, height: 26, borderRadius: "50%", background: genderColor((people ?? []).find((p) => `p-${p.pid}` === it.id)?.gender ?? "U"), color: "#0b0e13", display: "grid", placeItems: "center", fontSize: 10.5, fontWeight: 700, flexShrink: 0 }}>{initials(it.label)}</span>
-                    : <span style={{ width: 26, textAlign: "center", fontSize: 15 }}>{it.icon}</span>}
+                    : <span style={{ width: 26, display: "grid", placeItems: "center", flexShrink: 0, color: "var(--color-muted)" }}><Icon name={it.icon} size={16} /></span>}
                   <span style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 600, fontSize: 14, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{it.label}</div>
                     {it.hint && <div style={{ fontSize: 11.5, color: "var(--color-muted)" }}>{it.hint}</div>}

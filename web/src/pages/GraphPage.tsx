@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import cytoscape from "cytoscape";
 import { api } from "../lib/api.ts";
+import { PageHeading } from "../components/icons.tsx";
 
 export function GraphPage() {
   const navigate = useNavigate();
@@ -51,7 +52,7 @@ export function GraphPage() {
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "calc(100vh - 110px)" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 12 }}>
-        <h1 style={{ margin: 0, fontSize: 20 }}>🕸️ Family Graph</h1>
+        <PageHeading name="graph" size={20}>Family Graph</PageHeading>
         <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <span style={{ fontSize: 13, color: "var(--color-muted)" }}>Branch:</span>
           {stats?.bySide.map((s) => (

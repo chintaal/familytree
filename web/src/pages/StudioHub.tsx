@@ -7,14 +7,15 @@ import { genderColor, initials } from "../lib/format.ts";
 import { FamilyCanvas } from "../canvas/FamilyCanvas.tsx";
 import { fromGraph, fromTree, fromAncestors, type FlowModel } from "../canvas/model.ts";
 import { Inspector } from "../components/Inspector.tsx";
+import { Icon, IconLabel, type AppIconName } from "../components/icons.tsx";
 
 type View = "graph" | "tree" | "pedigree" | "grid";
 const EMPTY: FlowModel = { nodes: [], edges: [] };
-const VIEWS: { id: View; label: string; icon: string }[] = [
-  { id: "graph", label: "Graph", icon: "🕸️" },
-  { id: "tree", label: "Tree", icon: "🌳" },
-  { id: "pedigree", label: "Pedigree", icon: "👆" },
-  { id: "grid", label: "Grid", icon: "▦" },
+const VIEWS: { id: View; label: string; icon: AppIconName }[] = [
+  { id: "graph", label: "Graph", icon: "graph" },
+  { id: "tree", label: "Tree", icon: "tree" },
+  { id: "pedigree", label: "Pedigree", icon: "pedigree" },
+  { id: "grid", label: "Grid", icon: "grid" },
 ];
 
 export function StudioHub() {
@@ -75,7 +76,7 @@ export function StudioHub() {
           <div className="seg" style={{ border: "none", background: "transparent", padding: 0 }}>
             {VIEWS.map((v) => (
               <button key={v.id} className={"seg-item" + (view === v.id ? " active" : "")} onClick={() => setView(v.id)}>
-                <span>{v.icon}</span>{v.label}
+                <IconLabel name={v.icon} size={15} gap={6}>{v.label}</IconLabel>
               </button>
             ))}
           </div>

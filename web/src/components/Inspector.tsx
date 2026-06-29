@@ -5,6 +5,7 @@ import type { Person } from "@ft/shared";
 import { api, type Relatives } from "../lib/api.ts";
 import { genderColor, genderLabel, initials } from "../lib/format.ts";
 import { PersonForm } from "./PersonForm.tsx";
+import { Icon, IconLabel } from "./icons.tsx";
 
 interface Props {
   pid: string | null;
@@ -74,7 +75,7 @@ export function Inspector({ pid, creating, onClose, onSelectPid, onFocusTree, on
         <div style={{ fontWeight: 800, fontSize: 16, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{title}</div>
         {subtitle && <div style={{ fontSize: 12, color: "var(--color-muted)" }}>{subtitle}</div>}
       </div>
-      <button className="icon-btn" onClick={onClose} title="Close (Esc)">✕</button>
+      <button className="icon-btn" onClick={onClose} title="Close (Esc)"><Icon name="close" size={16} /></button>
     </div>
   );
 
@@ -136,10 +137,10 @@ export function Inspector({ pid, creating, onClose, onSelectPid, onFocusTree, on
             {person.comment && <Field label="Comment" value={person.comment} />}
 
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <button className="btn btn-primary btn-sm" onClick={() => setEditing(true)}>✏️ Edit</button>
-              <button className="btn btn-sm" onClick={() => onFocusTree(person.pid)}>🌳 Tree from here</button>
-              <button className="btn btn-sm" onClick={() => onFocusPedigree(person.pid)}>👆 Ancestors</button>
-              <button className="btn btn-sm" onClick={() => navigate(`/person/${person.pid}`)}>↗ Profile</button>
+              <button className="btn btn-primary btn-sm" onClick={() => setEditing(true)}><IconLabel name="edit" size={14}>Edit</IconLabel></button>
+              <button className="btn btn-sm" onClick={() => onFocusTree(person.pid)}><IconLabel name="tree" size={14}>Tree from here</IconLabel></button>
+              <button className="btn btn-sm" onClick={() => onFocusPedigree(person.pid)}><IconLabel name="pedigree" size={14}>Ancestors</IconLabel></button>
+              <button className="btn btn-sm" onClick={() => navigate(`/person/${person.pid}`)}><IconLabel name="external" size={14}>Profile</IconLabel></button>
             </div>
 
             <hr className="divider" />

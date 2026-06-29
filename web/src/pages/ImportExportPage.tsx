@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import type { ImportReport } from "@ft/shared";
 import { api } from "../lib/api.ts";
+import { PageHeading } from "../components/icons.tsx";
 
 export function ImportExportPage() {
   const qc = useQueryClient();
@@ -24,7 +25,7 @@ export function ImportExportPage() {
 
   return (
     <div style={{ maxWidth: 820, display: "flex", flexDirection: "column", gap: 18 }}>
-      <h1 style={{ margin: 0, fontSize: 22 }}>📦 Import / Export</h1>
+      <PageHeading name="importExport">Import / Export</PageHeading>
 
       <div className="card" style={{ padding: 22 }}>
         <h3 style={{ marginTop: 0 }}>Import workbook</h3>

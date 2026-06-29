@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api.ts";
+import { PageHeading } from "../components/icons.tsx";
 
 function Section({ title, count, tone, children }: { title: string; count: number; tone?: string; children: React.ReactNode }) {
   return (
@@ -31,7 +32,7 @@ export function QualityPage() {
 
   return (
     <div style={{ maxWidth: 1000, display: "flex", flexDirection: "column", gap: 14 }}>
-      <h1 style={{ margin: 0, fontSize: 22 }}>🧹 Data Quality</h1>
+      <PageHeading name="quality">Data Quality</PageHeading>
       <p style={{ color: "var(--color-muted)", marginTop: -4 }}>Gaps and inconsistencies found in your family data — click any ID to fix it.</p>
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>

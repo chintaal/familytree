@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { Person } from "@ft/shared";
 import { api } from "../lib/api.ts";
 import { PersonSearch } from "../components/PersonSearch.tsx";
+import { PageHeading } from "../components/icons.tsx";
 
 export function PathFinderPage() {
   const [a, setA] = useState<Person | null>(null);
@@ -17,7 +18,7 @@ export function PathFinderPage() {
 
   return (
     <div style={{ maxWidth: 760, display: "flex", flexDirection: "column", gap: 18 }}>
-      <h1 style={{ margin: 0, fontSize: 22 }}>🔗 How are they related?</h1>
+      <PageHeading name="relate">How are they related?</PageHeading>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
         <div className="card" style={{ padding: 16 }}>
           <div style={{ fontSize: 12, color: "var(--color-muted)", marginBottom: 8 }}>Person A</div>

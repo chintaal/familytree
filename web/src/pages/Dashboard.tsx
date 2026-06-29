@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api.ts";
+import { Icon, IconLabel } from "../components/icons.tsx";
 
 function Stat({ label, value, color }: { label: string; value: number | string; color?: string }) {
   return (
@@ -40,7 +41,7 @@ export function Dashboard() {
   if (stats.total === 0)
     return (
       <div className="card" style={{ padding: 40, textAlign: "center" }}>
-        <div style={{ fontSize: 40 }}>🌱</div>
+        <div style={{ color: "var(--color-primary)", marginBottom: 8 }}><Icon name="empty" size={44} strokeWidth={1.5} /></div>
         <h2>No family data yet</h2>
         <p style={{ color: "var(--color-muted)" }}>Import your Excel workbook to get started.</p>
         <button className="btn btn-primary" onClick={() => navigate("/import-export")}>
@@ -78,10 +79,10 @@ export function Dashboard() {
       <div className="card" style={{ padding: 18 }}>
         <h3 style={{ marginTop: 0, fontSize: 15 }}>Quick actions</h3>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <button className="btn" onClick={() => navigate("/data")}>📇 Browse all people</button>
-          <button className="btn" onClick={() => navigate("/graph")}>🕸️ Explore the graph</button>
-          <button className="btn" onClick={() => navigate("/path")}>🔗 Find how two people relate</button>
-          <button className="btn" onClick={() => navigate("/quality")}>🧹 Review data quality</button>
+          <button className="btn" onClick={() => navigate("/data")}><IconLabel name="people" size={15}>Browse all people</IconLabel></button>
+          <button className="btn" onClick={() => navigate("/graph")}><IconLabel name="graph" size={15}>Explore the graph</IconLabel></button>
+          <button className="btn" onClick={() => navigate("/path")}><IconLabel name="relate" size={15}>Find how two people relate</IconLabel></button>
+          <button className="btn" onClick={() => navigate("/quality")}><IconLabel name="quality" size={15}>Review data quality</IconLabel></button>
         </div>
       </div>
     </div>
