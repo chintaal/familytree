@@ -1,14 +1,23 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Person } from "@ft/shared";
 import { api } from "../lib/api.ts";
+import { genderColor, initials } from "../lib/format.ts";
+import { useViewPrefsState, ViewPrefsContext } from "../lib/viewPrefs.ts";
+import { FamilyCanvas } from "../canvas/FamilyCanvas.tsx";
+import { fromRelationshipPath } from "../canvas/model.ts";
 import { PersonSearch } from "../components/PersonSearch.tsx";
 import { PageHeading } from "../components/icons.tsx";
+import { ViewMenu } from "../components/ViewMenu.tsx";
 
 export function PathFinderPage() {
+  const viewPrefsState = useViewPrefsState();
   const [a, setA] = useState<Person | null>(null);
   const [b, setB] = useState<Person | null>(null);
+  const [selectedPid, setSelectedPid] = useState<string | null>(null);
+
+  const { data: persons } = useQuery({ queryKey: ["persons-all"], queryFn: () => api.persons() });
+  const personMap = useMemo(() => new Map((persons ?? []).map((p) => [p.pid, p])), [persons]);
 
   const { data, isFetching } = useQuery({
     queryKey: ["rel", a?.pid, b?.pid],
@@ -16,60 +25,181 @@ export function PathFinderPage() {
     enabled: !!a && !!b,
   });
 
+  const model = useMemo(() => {
+    if (!data?.found || !data.path.length || !a || !b) return { nodes: [], edges: [] };
+    return fromRelationshipPath(data.path, a.pid, b.pid, personMap);
+  }, [data, a, b, personMap]);
+
+  const showTree = !!data?.found && model.nodes.length > 0;
+
   return (
-    <div style={{ maxWidth: 760, display: "flex", flexDirection: "column", gap: 18 }}>
-      <PageHeading name="relate">How are they related?</PageHeading>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
-        <div className="card" style={{ padding: 16 }}>
-          <div style={{ fontSize: 12, color: "var(--color-muted)", marginBottom: 8 }}>Person A</div>
-          {a ? (
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <strong>{a.name}</strong>
-              <button className="btn" onClick={() => setA(null)}>Change</button>
-            </div>
-          ) : (
-            <PersonSearch placeholder="Pick first person…" onSelect={setA} />
-          )}
+    <ViewPrefsContext.Provider value={viewPrefsState}>
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          gap: 14,
+          minHeight: "calc(100vh - 104px)",
+          margin: -24,
+          padding: 24,
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+          <PageHeading name="relate">How are they related?</PageHeading>
+          {showTree && <ViewMenu />}
         </div>
-        <div className="card" style={{ padding: 16 }}>
-          <div style={{ fontSize: 12, color: "var(--color-muted)", marginBottom: 8 }}>Person B</div>
-          {b ? (
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <strong>{b.name}</strong>
-              <button className="btn" onClick={() => setB(null)}>Change</button>
-            </div>
-          ) : (
-            <PersonSearch placeholder="Pick second person…" onSelect={setB} />
-          )}
+
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, maxWidth: 720 }}>
+          <div className="card" style={{ padding: 16 }}>
+            <div style={{ fontSize: 12, color: "var(--color-muted)", marginBottom: 8 }}>Person A</div>
+            {a ? (
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+                <span style={{ display: "flex", alignItems: "center", gap: 9, minWidth: 0 }}>
+                  <span
+                    style={{
+                      width: 28,
+                      height: 28,
+                      borderRadius: "50%",
+                      background: genderColor(a.gender),
+                      color: "#0b0e13",
+                      display: "grid",
+                      placeItems: "center",
+                      fontSize: 11,
+                      fontWeight: 700,
+                      flexShrink: 0,
+                      boxShadow: "0 0 0 2px var(--color-good)",
+                    }}
+                  >
+                    {initials(a.name)}
+                  </span>
+                  <strong style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.name}</strong>
+                </span>
+                <button className="btn" onClick={() => setA(null)}>Change</button>
+              </div>
+            ) : (
+              <PersonSearch placeholder="Pick first person…" onSelect={setA} />
+            )}
+          </div>
+          <div className="card" style={{ padding: 16 }}>
+            <div style={{ fontSize: 12, color: "var(--color-muted)", marginBottom: 8 }}>Person B</div>
+            {b ? (
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+                <span style={{ display: "flex", alignItems: "center", gap: 9, minWidth: 0 }}>
+                  <span
+                    style={{
+                      width: 28,
+                      height: 28,
+                      borderRadius: "50%",
+                      background: genderColor(b.gender),
+                      color: "#0b0e13",
+                      display: "grid",
+                      placeItems: "center",
+                      fontSize: 11,
+                      fontWeight: 700,
+                      flexShrink: 0,
+                      boxShadow: "0 0 0 2px var(--color-accent)",
+                    }}
+                  >
+                    {initials(b.name)}
+                  </span>
+                  <strong style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.name}</strong>
+                </span>
+                <button className="btn" onClick={() => setB(null)}>Change</button>
+              </div>
+            ) : (
+              <PersonSearch placeholder="Pick second person…" onSelect={setB} />
+            )}
+          </div>
         </div>
-      </div>
 
-      {isFetching && <div style={{ color: "var(--color-muted)" }}>Tracing relationship…</div>}
+        {isFetching && <div style={{ color: "var(--color-muted)" }}>Tracing relationship…</div>}
 
-      {data && a && b && (
-        <div className="card" style={{ padding: 22 }}>
-          {data.found ? (
-            <>
-              <div style={{ fontSize: 14, color: "var(--color-muted)" }}>
+        {data && a && b && !data.found && (
+          <div className="card" style={{ padding: 22, color: "var(--color-muted)" }}>
+            No known relationship between {a.name} and {b.name}.
+          </div>
+        )}
+
+        {showTree && (
+          <div
+            className="card"
+            style={{
+              flex: 1,
+              minHeight: 480,
+              display: "flex",
+              flexDirection: "column",
+              overflow: "hidden",
+              position: "relative",
+            }}
+          >
+            <div
+              className="panel"
+              style={{
+                position: "absolute",
+                top: 14,
+                left: 14,
+                zIndex: 10,
+                padding: "10px 16px",
+                maxWidth: "min(420px, calc(100% - 28px))",
+              }}
+            >
+              <div style={{ fontSize: 13, color: "var(--color-muted)" }}>
                 {b.name} is {a.name}'s
               </div>
-              <div style={{ fontSize: 26, fontWeight: 800, color: "var(--color-primary)", margin: "4px 0 16px", textTransform: "capitalize" }}>
-                {data.label}
+              <div
+                style={{
+                  fontSize: 22,
+                  fontWeight: 800,
+                  color: "var(--color-primary)",
+                  marginTop: 2,
+                  textTransform: "capitalize",
+                }}
+              >
+                {data!.label}
               </div>
-              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-                {data.path.map((step, i) => (
-                  <span key={step.pid} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    {i > 0 && <span style={{ color: "var(--color-muted)", fontSize: 12 }}>→ {step.via} →</span>}
-                    <Link to={`/person/${step.pid}`} className="chip" style={{ color: "var(--color-primary)" }}>{step.name}</Link>
-                  </span>
-                ))}
+              <div style={{ fontSize: 11.5, color: "var(--color-faint)", marginTop: 6 }}>
+                {model.nodes.length} people on the connecting path
               </div>
-            </>
-          ) : (
-            <div style={{ color: "var(--color-muted)" }}>No known relationship between {a.name} and {b.name}.</div>
-          )}
-        </div>
-      )}
-    </div>
+            </div>
+
+            <div style={{ position: "absolute", inset: 0 }}>
+              <FamilyCanvas
+                model={model}
+                dir="LR"
+                selectedId={selectedPid}
+                onSelect={setSelectedPid}
+                highlightPath
+              />
+            </div>
+
+            <div
+              style={{
+                position: "absolute",
+                bottom: 12,
+                right: 14,
+                zIndex: 10,
+                display: "flex",
+                gap: 12,
+                fontSize: 11.5,
+                color: "var(--color-muted)",
+              }}
+            >
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <span style={{ width: 10, height: 10, borderRadius: 3, boxShadow: "0 0 0 2px var(--color-good)" }} />
+                Person A
+              </span>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <span style={{ width: 10, height: 10, borderRadius: 3, boxShadow: "0 0 0 2px var(--color-accent)" }} />
+                Person B
+              </span>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <span style={{ width: 10, height: 10, borderRadius: 3, boxShadow: "0 0 0 1px var(--color-primary)" }} />
+                On path
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+    </ViewPrefsContext.Provider>
   );
 }

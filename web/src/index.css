@@ -378,6 +378,28 @@ a { color: inherit; text-decoration: none; }
 .rf-card__status[data-living] { background: var(--color-good); }
 .rf-card__status[data-deceased] { background: var(--color-bad); }
 
+.rf-card--path {
+  border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--color-primary) 30%, transparent),
+    var(--shadow-sm),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+.rf-card--endpoint-a {
+  border-color: color-mix(in srgb, var(--color-good) 55%, var(--color-border));
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--color-good) 65%, transparent),
+    0 0 24px -4px color-mix(in srgb, var(--color-good) 45%, transparent),
+    var(--shadow-md);
+}
+.rf-card--endpoint-b {
+  border-color: color-mix(in srgb, var(--color-accent) 55%, var(--color-border));
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--color-accent) 65%, transparent),
+    0 0 24px -4px color-mix(in srgb, var(--color-accent) 45%, transparent),
+    var(--shadow-md);
+}
+
 /* --------------------------- view menu --------------------------- */
 .view-menu {
   position: absolute;

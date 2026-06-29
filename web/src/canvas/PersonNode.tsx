@@ -9,10 +9,11 @@ function PersonNodeBase({ data }: NodeProps) {
   const deceased = d.alive === false;
   const w = d.nodeW ?? 252;
   const h = d.nodeH ?? 104;
+  const roleClass = d.role ? ` rf-card--${d.role}` : "";
 
   return (
     <div
-      className="rf-card"
+      className={`rf-card${roleClass}`}
       style={{
         width: w,
         height: h,

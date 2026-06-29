@@ -26,6 +26,7 @@ export function layoutFlow(
   spacing = 1,
   showDates = true,
   showSubtitle = true,
+  highlightPath = false,
 ): { nodes: Node[]; edges: Edge[] } {
   const g = new dagre.graphlib.Graph();
   const nodesep = Math.round((dir === "TB" ? 28 : 22) * spacing);
@@ -52,6 +53,7 @@ export function layoutFlow(
 
   const edges: Edge[] = model.edges.map((e) => {
     const spouse = e.kind === "spouse";
+    const onPath = highlightPath;
     return {
       id: e.id,
       source: e.source,
@@ -60,9 +62,22 @@ export function layoutFlow(
       targetHandle: spouse ? "lt" : dir === "TB" ? "tt" : "lt",
       type: spouse ? "straight" : "smoothstep",
       zIndex: spouse ? 0 : 1,
+      label: e.label,
+      labelStyle: { fill: "var(--color-text)", fontSize: 11, fontWeight: 600 },
+      labelBgStyle: { fill: "var(--color-surface)", fillOpacity: 0.92 },
+      labelBgPadding: [6, 4] as [number, number],
+      labelBgBorderRadius: 6,
       style: spouse
-        ? { stroke: "var(--color-accent)", strokeWidth: 1.6, strokeDasharray: "5 4" }
-        : { stroke: "var(--color-border-strong)", strokeWidth: 1.6 },
+        ? {
+            stroke: onPath ? "var(--color-accent)" : "var(--color-accent)",
+            strokeWidth: onPath ? 2.2 : 1.6,
+            strokeDasharray: "5 4",
+          }
+        : {
+            stroke: onPath ? "var(--color-primary)" : "var(--color-border-strong)",
+            strokeWidth: onPath ? 2.4 : 1.6,
+          },
+      animated: onPath,
       data: { kind: e.kind },
     };
   });

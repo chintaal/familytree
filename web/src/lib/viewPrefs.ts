@@ -71,3 +71,20 @@ export function useViewPrefs() {
   if (!ctx) throw new Error("useViewPrefs must be used within ViewPrefsProvider");
   return ctx;
 }
+
+/** Fallback when canvas is used outside Studio (e.g. Relate page). */
+export function useViewPrefsOrDefault() {
+  const ctx = useContext(ViewPrefsContext);
+  const nodeDims = useMemo(() => {
+    const base = NODE_SIZES[DEFAULT_VIEW_PREFS.nodeSize];
+    const extra = DEFAULT_VIEW_PREFS.showDates ? 22 : 0;
+    return { w: base.w, h: base.h + extra };
+  }, []);
+  if (ctx) return ctx;
+  return {
+    prefs: DEFAULT_VIEW_PREFS,
+    setPrefs: () => {},
+    resetPrefs: () => {},
+    nodeDims,
+  };
+}

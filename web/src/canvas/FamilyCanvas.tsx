@@ -15,7 +15,7 @@ import {
 import { PersonNode } from "./PersonNode.tsx";
 import { layoutFlow, type Dir, type PersonNodeData } from "./layout.ts";
 import { genderHex, type FlowModel } from "./model.ts";
-import { useViewPrefs } from "../lib/viewPrefs.ts";
+import { useViewPrefsOrDefault } from "../lib/viewPrefs.ts";
 
 const nodeTypes = { person: PersonNode };
 
@@ -25,11 +25,13 @@ interface Props {
   selectedId: string | null;
   onSelect: (pid: string | null) => void;
   onFocus?: (pid: string) => void;
+  /** Emphasize edges (relationship path view). */
+  highlightPath?: boolean;
 }
 
-function Inner({ model, dir, selectedId, onSelect, onFocus }: Props) {
+function Inner({ model, dir, selectedId, onSelect, onFocus, highlightPath }: Props) {
   const rf = useReactFlow();
-  const { prefs, nodeDims } = useViewPrefs();
+  const { prefs, nodeDims } = useViewPrefsOrDefault();
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
 
@@ -43,8 +45,9 @@ function Inner({ model, dir, selectedId, onSelect, onFocus }: Props) {
         prefs.spacing,
         prefs.showDates,
         prefs.showSubtitle,
+        highlightPath,
       ),
-    [model, dir, nodeDims, prefs.spacing, prefs.showDates, prefs.showSubtitle],
+    [model, dir, nodeDims, prefs.spacing, prefs.showDates, prefs.showSubtitle, highlightPath],
   );
 
   useEffect(() => {

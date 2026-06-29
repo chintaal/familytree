@@ -1,4 +1,6 @@
-import type { Gender, GraphData, TreeNode, AncestorNode } from "@ft/shared";
+import type { Gender, GraphData, TreeNode, AncestorNode, Person, RelationshipResult } from "@ft/shared";
+
+export type NodeRole = "endpoint-a" | "endpoint-b" | "path";
 
 /** Normalized node/edge model that every view feeds into the canvas. */
 export interface FNode {
@@ -10,6 +12,7 @@ export interface FNode {
   side: string | null;
   sub: string | null;
   gen?: number;
+  role?: NodeRole;
 }
 
 export interface FEdge {
@@ -17,6 +20,7 @@ export interface FEdge {
   source: string;
   target: string;
   kind: "parent" | "spouse";
+  label?: string;
 }
 
 export interface FlowModel {
@@ -86,6 +90,67 @@ export function fromAncestors(root: AncestorNode): FlowModel {
     }
   };
   walk(root);
+  return { nodes, edges };
+}
+
+const VIA_LABEL: Record<string, string> = {
+  mother: "mother",
+  father: "father",
+  child: "child",
+  spouse: "spouse",
+  start: "start",
+  self: "self",
+};
+
+/** Relationship path → a laid-out tree with highlighted endpoints. */
+export function fromRelationshipPath(
+  path: RelationshipResult["path"],
+  fromPid: string,
+  toPid: string,
+  personMap: Map<string, Person>,
+): FlowModel {
+  if (!path.length) return { nodes: [], edges: [] };
+
+  const nodes: FNode[] = [];
+  const edges: FEdge[] = [];
+  const seen = new Set<string>();
+
+  for (const step of path) {
+    if (seen.has(step.pid)) continue;
+    seen.add(step.pid);
+    const p = personMap.get(step.pid);
+    const role: NodeRole | undefined =
+      step.pid === fromPid ? "endpoint-a" : step.pid === toPid ? "endpoint-b" : "path";
+    const sub =
+      role === "endpoint-a" ? "Person A" : role === "endpoint-b" ? "Person B" : VIA_LABEL[step.via] ?? step.via;
+
+    nodes.push({
+      id: step.pid,
+      name: step.name,
+      gender: p?.gender ?? "U",
+      alive: p?.alive ?? null,
+      dob: p?.dob ?? null,
+      side: p?.whoseSide ?? null,
+      sub,
+      role,
+    });
+  }
+
+  for (let i = 1; i < path.length; i++) {
+    const prev = path[i - 1];
+    const curr = path[i];
+    const via = curr.via;
+    const label = VIA_LABEL[via] ?? via;
+
+    if (via === "mother" || via === "father") {
+      edges.push({ id: `${curr.pid}-${prev.pid}`, source: curr.pid, target: prev.pid, kind: "parent", label });
+    } else if (via === "child") {
+      edges.push({ id: `${prev.pid}-${curr.pid}`, source: prev.pid, target: curr.pid, kind: "parent", label });
+    } else if (via === "spouse") {
+      edges.push({ id: `sp:${[prev.pid, curr.pid].sort().join("~")}`, source: prev.pid, target: curr.pid, kind: "spouse", label });
+    }
+  }
+
   return { nodes, edges };
 }
 
