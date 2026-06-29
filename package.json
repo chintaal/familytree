@@ -1,0 +1,21 @@
+{
+  "name": "familytree",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Local-first family-tree app — a SQLite twin of the Excel workbook, with .xlsm import/export.",
+  "scripts": {
+    "dev": "concurrently -n server,web -c blue,magenta \"pnpm --filter @ft/server run dev\" \"pnpm --filter @ft/web run dev\"",
+    "build": "pnpm --filter @ft/web run build",
+    "import": "pnpm --filter @ft/server run import",
+    "export": "pnpm --filter @ft/server run export",
+    "roundtrip": "pnpm --filter @ft/server run roundtrip",
+    "start": "pnpm --filter @ft/server run start"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  },
+  "engines": {
+    "node": ">=23.6"
+  }
+}

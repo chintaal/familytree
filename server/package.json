@@ -1,0 +1,20 @@
+{
+  "name": "@ft/server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch --disable-warning=ExperimentalWarning src/index.ts",
+    "start": "node --disable-warning=ExperimentalWarning src/index.ts",
+    "import": "node --disable-warning=ExperimentalWarning scripts/import-xlsm.ts",
+    "export": "node --disable-warning=ExperimentalWarning scripts/export-xlsm.ts",
+    "roundtrip": "node --disable-warning=ExperimentalWarning scripts/roundtrip-test.ts"
+  },
+  "dependencies": {
+    "@ft/shared": "workspace:*",
+    "@hono/node-server": "^1.13.7",
+    "hono": "^4.6.14",
+    "xlsx": "^0.18.5",
+    "zod": "^3.24.1"
+  }
+}

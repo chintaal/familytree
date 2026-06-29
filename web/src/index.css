@@ -1,0 +1,221 @@
+@import "tailwindcss";
+@import "@xyflow/react/dist/style.css";
+
+/* ------------------------------------------------------------------ *
+ *  FamilyTree Studio — design system
+ *  Dark is the default; [data-theme="light"] on <html> flips palette.
+ *  Names are kept backward-compatible with the original tokens.
+ * ------------------------------------------------------------------ */
+
+@theme {
+  --color-bg: #0c0e13;
+  --color-bg-2: #0f1218;
+  --color-surface: #14171f;
+  --color-surface-2: #1b1f29;
+  --color-surface-3: #232834;
+  --color-border: #262b37;
+  --color-border-strong: #343b4a;
+  --color-text: #eef1f6;
+  --color-muted: #99a2b3;
+  --color-faint: #5e6678;
+
+  --color-primary: #6ea8fe;
+  --color-primary-ink: #07101f;
+  --color-male: #5b9bd5;
+  --color-female: #e07a9b;
+  --color-unknown: #8a93a3;
+  --color-accent: #f4b860;
+  --color-good: #57d08b;
+  --color-bad: #ef6f6f;
+  --color-violet: #b08cff;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 8px 24px -6px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 24px 60px -12px rgba(0, 0, 0, 0.65);
+  --shadow-glow: 0 0 0 1px rgba(110, 168, 254, 0.35), 0 0 26px -4px rgba(110, 168, 254, 0.45);
+
+  --radius: 12px;
+}
+
+:root {
+  color-scheme: dark;
+  --grid-dot: rgba(255, 255, 255, 0.05);
+  --glass: rgba(20, 23, 31, 0.72);
+  --ring: rgba(110, 168, 254, 0.45);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --color-bg: #f3f5f9;
+  --color-bg-2: #eef1f6;
+  --color-surface: #ffffff;
+  --color-surface-2: #f4f6fa;
+  --color-surface-3: #e9edf3;
+  --color-border: #e1e6ee;
+  --color-border-strong: #cdd5e1;
+  --color-text: #131722;
+  --color-muted: #5b6577;
+  --color-faint: #9aa4b6;
+  --color-primary: #2f6fed;
+  --color-primary-ink: #ffffff;
+  --color-good: #1f9d57;
+  --grid-dot: rgba(20, 30, 50, 0.08);
+  --glass: rgba(255, 255, 255, 0.78);
+  --ring: rgba(47, 111, 237, 0.35);
+}
+
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; }
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(1200px 800px at 80% -10%, rgba(110, 168, 254, 0.08), transparent 60%),
+    radial-gradient(1000px 700px at -10% 110%, rgba(176, 140, 255, 0.07), transparent 55%),
+    var(--color-bg);
+  color: var(--color-text);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::-webkit-scrollbar { width: 11px; height: 11px; }
+::-webkit-scrollbar-thumb { background: var(--color-border-strong); border-radius: 8px; border: 3px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: var(--color-faint); background-clip: padding-box; }
+::-webkit-scrollbar-track { background: transparent; }
+
+a { color: inherit; text-decoration: none; }
+
+/* --------------------------- surfaces --------------------------- */
+.card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.panel {
+  background: var(--glass);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-lg);
+}
+
+/* --------------------------- buttons --------------------------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 8px 14px; border-radius: 10px; font-weight: 600; font-size: 14px;
+  background: var(--color-surface-2); color: var(--color-text);
+  border: 1px solid var(--color-border); cursor: pointer;
+  transition: background .15s, border-color .15s, transform .08s, box-shadow .15s;
+  white-space: nowrap; user-select: none;
+}
+.btn:hover { border-color: var(--color-border-strong); background: var(--color-surface-3); }
+.btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn-primary {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-primary) 92%, white), var(--color-primary));
+  color: var(--color-primary-ink); border-color: transparent; box-shadow: var(--shadow-sm);
+}
+.btn-primary:hover { filter: brightness(1.06); border-color: transparent; }
+.btn-ghost { background: transparent; border-color: transparent; }
+.btn-ghost:hover { background: var(--color-surface-2); border-color: transparent; }
+.btn-danger { color: var(--color-bad); }
+.btn-danger:hover { background: color-mix(in srgb, var(--color-bad) 14%, transparent); border-color: color-mix(in srgb, var(--color-bad) 50%, transparent); }
+.btn-sm { padding: 5px 10px; font-size: 12.5px; border-radius: 8px; }
+
+.icon-btn {
+  display: inline-grid; place-items: center; width: 36px; height: 36px;
+  border-radius: 10px; background: transparent; color: var(--color-muted);
+  border: 1px solid transparent; cursor: pointer; transition: all .15s; font-size: 16px;
+}
+.icon-btn:hover { background: var(--color-surface-2); color: var(--color-text); }
+.icon-btn.active { background: var(--color-surface-2); color: var(--color-primary); border-color: var(--color-border); }
+
+/* --------------------------- inputs --------------------------- */
+.input, .select, textarea.input {
+  width: 100%; padding: 9px 12px; border-radius: 10px;
+  background: var(--color-bg-2); color: var(--color-text);
+  border: 1px solid var(--color-border); outline: none; font-size: 14px;
+  transition: border-color .15s, box-shadow .15s; font-family: inherit;
+}
+.input:focus, .select:focus, textarea.input:focus {
+  border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--ring);
+}
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field > span { font-size: 12px; font-weight: 600; color: var(--color-muted); }
+
+/* --------------------------- chips / badges --------------------------- */
+.chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  background: var(--color-surface-2); border: 1px solid var(--color-border);
+}
+.badge {
+  display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px;
+  border-radius: 6px; font-size: 11px; font-weight: 700; letter-spacing: .2px;
+}
+.dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+/* --------------------------- segmented control --------------------------- */
+.seg {
+  display: inline-flex; padding: 3px; gap: 2px; border-radius: 11px;
+  background: var(--color-surface-2); border: 1px solid var(--color-border);
+}
+.seg-item {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px;
+  border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--color-muted);
+  background: transparent; border: none; cursor: pointer; transition: all .15s; white-space: nowrap;
+}
+.seg-item:hover { color: var(--color-text); }
+.seg-item.active { background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-sm); }
+
+/* --------------------------- misc --------------------------- */
+.kbd {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px;
+  border-radius: 6px; font-size: 11px; font-weight: 700; font-family: ui-monospace, monospace;
+  background: var(--color-surface-3); border: 1px solid var(--color-border); color: var(--color-muted);
+}
+.divider { height: 1px; background: var(--color-border); border: none; margin: 0; }
+.vdivider { width: 1px; align-self: stretch; background: var(--color-border); }
+
+.skeleton {
+  background: linear-gradient(90deg, var(--color-surface-2) 25%, var(--color-surface-3) 37%, var(--color-surface-2) 63%);
+  background-size: 400% 100%; animation: shimmer 1.4s ease infinite; border-radius: 8px;
+}
+@keyframes shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
+
+@keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.fade-in { animation: fadeIn .28s cubic-bezier(.2, .8, .2, 1) both; }
+
+@keyframes slideIn { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+.slide-in { animation: slideIn .26s cubic-bezier(.2, .8, .2, 1) both; }
+
+@keyframes scaleIn { from { opacity: 0; transform: scale(.96) translateY(8px); } to { opacity: 1; transform: none; } }
+.scale-in { animation: scaleIn .2s cubic-bezier(.2, .8, .2, 1) both; }
+
+@keyframes overlayIn { from { opacity: 0; } to { opacity: 1; } }
+.overlay-in { animation: overlayIn .18s ease both; }
+
+/* --------------------------- React Flow theming --------------------------- */
+.react-flow { background: transparent; }
+.react-flow__attribution { display: none; }
+.react-flow__controls {
+  box-shadow: var(--shadow-md); border-radius: 10px; overflow: hidden; border: 1px solid var(--color-border);
+}
+.react-flow__controls-button {
+  background: var(--color-surface); border-bottom: 1px solid var(--color-border);
+  color: var(--color-text); width: 30px; height: 30px;
+}
+.react-flow__controls-button:hover { background: var(--color-surface-2); }
+.react-flow__controls-button svg { fill: var(--color-text); }
+.react-flow__minimap {
+  background: var(--color-surface) !important; border: 1px solid var(--color-border);
+  border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-md);
+}
+.react-flow__edge-path { stroke-width: 1.6; }
+.react-flow__handle { opacity: 0; pointer-events: none; border: none; min-width: 1px; min-height: 1px; }
+.react-flow__node { cursor: pointer; }
+.react-flow__node.dragging { cursor: grabbing; }
+.react-flow__node.selected .rf-card { box-shadow: var(--shadow-glow); border-color: var(--color-primary); }
