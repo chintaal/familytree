@@ -44,7 +44,12 @@ export function IconNavItem(props: Props) {
           {({ isActive }) => <ItemBody icon={icon} label={label} active={isActive} />}
         </NavLink>
       ) : (
-        <button type="button" className="icon-nav-item" onClick={props.onClick} aria-pressed={active}>
+        <button
+          type="button"
+          className="icon-nav-item"
+          onClick={props.onClick}
+          aria-pressed={active}
+        >
           <ItemBody icon={icon} label={label} active={active} />
         </button>
       )}

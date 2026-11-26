@@ -54,8 +54,14 @@ export function PersonSearch({ placeholder = "Search people…", onSelect, autoF
         <div
           className="card"
           style={{
-            position: "absolute", top: "110%", left: 0, right: 0, zIndex: 50,
-            maxHeight: 360, overflowY: "auto", padding: 6,
+            position: "absolute",
+            top: "110%",
+            left: 0,
+            right: 0,
+            zIndex: 50,
+            maxHeight: 360,
+            overflowY: "auto",
+            padding: 6,
           }}
         >
           {results.map((p) => (
@@ -67,18 +73,33 @@ export function PersonSearch({ placeholder = "Search people…", onSelect, autoF
                 setQ("");
               }}
               style={{
-                display: "flex", alignItems: "center", gap: 10, width: "100%",
-                padding: "8px 10px", borderRadius: 8, background: "transparent",
-                border: "none", color: "var(--color-text)", cursor: "pointer", textAlign: "left",
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                width: "100%",
+                padding: "8px 10px",
+                borderRadius: 8,
+                background: "transparent",
+                border: "none",
+                color: "var(--color-text)",
+                cursor: "pointer",
+                textAlign: "left",
               }}
               onMouseEnter={(e) => (e.currentTarget.style.background = "var(--color-surface-2)")}
               onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
             >
               <span
                 style={{
-                  width: 28, height: 28, borderRadius: "50%", flexShrink: 0,
-                  background: genderColor(p.gender), color: "#0b0e13",
-                  display: "grid", placeItems: "center", fontSize: 11, fontWeight: 700,
+                  width: 28,
+                  height: 28,
+                  borderRadius: "50%",
+                  flexShrink: 0,
+                  background: genderColor(p.gender),
+                  color: "#0b0e13",
+                  display: "grid",
+                  placeItems: "center",
+                  fontSize: 11,
+                  fontWeight: 700,
                 }}
               >
                 {initials(p.name)}

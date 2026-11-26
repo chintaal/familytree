@@ -12,7 +12,13 @@ interface Props {
 }
 
 /** Typeahead that resolves to a single person id; shows the current pick as a chip. */
-export function PersonPicker({ value, valueName, onChange, placeholder = "Search…", excludePid }: Props) {
+export function PersonPicker({
+  value,
+  valueName,
+  onChange,
+  placeholder = "Search…",
+  excludePid,
+}: Props) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [debounced, setDebounced] = useState("");
@@ -45,7 +51,15 @@ export function PersonPicker({ value, valueName, onChange, placeholder = "Search
         className="input"
         style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 8px 6px 10px" }}
       >
-        <span style={{ flex: 1, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+        <span
+          style={{
+            flex: 1,
+            fontWeight: 600,
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+          }}
+        >
           {valueName || value}
         </span>
         <span style={{ fontSize: 11, color: "var(--color-faint)" }}>{value}</span>
@@ -68,30 +82,73 @@ export function PersonPicker({ value, valueName, onChange, placeholder = "Search
         className="input"
         value={q}
         placeholder={placeholder}
-        onChange={(e) => { setQ(e.target.value); setOpen(true); }}
+        onChange={(e) => {
+          setQ(e.target.value);
+          setOpen(true);
+        }}
         onFocus={() => setOpen(true)}
       />
       {open && results.length > 0 && (
-        <div className="panel scale-in" style={{ position: "absolute", top: "108%", left: 0, right: 0, zIndex: 60, maxHeight: 260, overflowY: "auto", padding: 6 }}>
+        <div
+          className="panel scale-in"
+          style={{
+            position: "absolute",
+            top: "108%",
+            left: 0,
+            right: 0,
+            zIndex: 60,
+            maxHeight: 260,
+            overflowY: "auto",
+            padding: 6,
+          }}
+        >
           {results.map((p) => (
             <button
               key={p.pid}
               type="button"
-              onClick={() => { onChange(p.pid, p.name); setQ(""); setOpen(false); }}
+              onClick={() => {
+                onChange(p.pid, p.name);
+                setQ("");
+                setOpen(false);
+              }}
               style={{
-                display: "flex", alignItems: "center", gap: 9, width: "100%", padding: "7px 9px",
-                borderRadius: 8, background: "transparent", border: "none", color: "var(--color-text)",
-                cursor: "pointer", textAlign: "left",
+                display: "flex",
+                alignItems: "center",
+                gap: 9,
+                width: "100%",
+                padding: "7px 9px",
+                borderRadius: 8,
+                background: "transparent",
+                border: "none",
+                color: "var(--color-text)",
+                cursor: "pointer",
+                textAlign: "left",
               }}
               onMouseEnter={(e) => (e.currentTarget.style.background = "var(--color-surface-2)")}
               onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
             >
-              <span style={{ width: 24, height: 24, borderRadius: "50%", background: genderColor(p.gender), color: "#0b0e13", display: "grid", placeItems: "center", fontSize: 10, fontWeight: 700, flexShrink: 0 }}>
+              <span
+                style={{
+                  width: 24,
+                  height: 24,
+                  borderRadius: "50%",
+                  background: genderColor(p.gender),
+                  color: "#0b0e13",
+                  display: "grid",
+                  placeItems: "center",
+                  fontSize: 10,
+                  fontWeight: 700,
+                  flexShrink: 0,
+                }}
+              >
                 {initials(p.name)}
               </span>
               <span style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 600, fontSize: 13 }}>{p.name}</div>
-                <div style={{ fontSize: 11, color: "var(--color-muted)" }}>{p.pid}{p.place ? ` · ${p.place}` : ""}</div>
+                <div style={{ fontSize: 11, color: "var(--color-muted)" }}>
+                  {p.pid}
+                  {p.place ? ` · ${p.place}` : ""}
+                </div>
               </span>
             </button>
           ))}

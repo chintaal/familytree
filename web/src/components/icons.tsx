@@ -1,6 +1,10 @@
 import {
   ArrowUpRight,
+  CalendarDays,
+  History,
   BadgeCheck,
+  ChartPie,
+  Fan,
   GitFork,
   LayoutDashboard,
   LayoutGrid,
@@ -8,6 +12,7 @@ import {
   Link2,
   Moon,
   Network,
+  Orbit,
   Package,
   Pencil,
   Plus,
@@ -24,12 +29,17 @@ import {
 } from "lucide-react";
 
 export const Icons = {
+  heritage: CalendarDays,
+  history: History,
   logo: TreeDeciduous,
   studio: LayoutPanelTop,
   graph: Network,
   tree: TreeDeciduous,
   pedigree: GitFork,
   grid: LayoutGrid,
+  fan: Fan,
+  sunburst: ChartPie,
+  clusters: Orbit,
   people: Users,
   relate: Link2,
   quality: BadgeCheck,
@@ -57,7 +67,17 @@ export function Icon({ name, size = 18, strokeWidth = 1.75, ...props }: IconProp
   return <Cmp size={size} strokeWidth={strokeWidth} aria-hidden {...props} />;
 }
 
-export function IconLabel({ name, children, size = 16, gap = 7 }: { name: AppIconName; children: React.ReactNode; size?: number; gap?: number }) {
+export function IconLabel({
+  name,
+  children,
+  size = 16,
+  gap = 7,
+}: {
+  name: AppIconName;
+  children: React.ReactNode;
+  size?: number;
+  gap?: number;
+}) {
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap }}>
       <Icon name={name} size={size} />
@@ -66,10 +86,32 @@ export function IconLabel({ name, children, size = 16, gap = 7 }: { name: AppIco
   );
 }
 
-export function PageHeading({ name, children, size = 22 }: { name: AppIconName; children: React.ReactNode; size?: number }) {
+export function PageHeading({
+  name,
+  children,
+  size = 22,
+}: {
+  name: AppIconName;
+  children: React.ReactNode;
+  size?: number;
+}) {
   return (
-    <h1 style={{ margin: 0, fontSize: size, display: "flex", alignItems: "center", gap: 10, fontWeight: 700 }}>
-      <Icon name={name} size={size} strokeWidth={1.65} style={{ color: "var(--color-primary)", flexShrink: 0 }} />
+    <h1
+      style={{
+        margin: 0,
+        fontSize: size,
+        display: "flex",
+        alignItems: "center",
+        gap: 10,
+        fontWeight: 700,
+      }}
+    >
+      <Icon
+        name={name}
+        size={size}
+        strokeWidth={1.65}
+        style={{ color: "var(--color-primary)", flexShrink: 0 }}
+      />
       {children}
     </h1>
   );

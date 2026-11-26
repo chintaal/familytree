@@ -20,7 +20,40 @@ export const HEADERS = {
   whoseSide: "Whose side",
   place: "Place",
   comment: "Comment",
+  marriages: "Marriages",
 } as const;
+
+export type Field = keyof typeof HEADERS;
+const ALIASES: Partial<Record<Field, string[]>> = {
+  pid: ["PID"],
+  fatherPid: ["FatherPID", "Father PID", "Father's PID"],
+  motherPid: ["MotherPID", "Mothers PID", "Mother's PID"],
+  spousePid: ["SpousePID"],
+  siblingNumber: ["SiblingNumber"],
+  whoseSide: ["Side", "WhoseSide"],
+  sortOrder: ["SortOrder"],
+};
+export function resolveHeaders(row: unknown[]): Partial<Record<Field, number>> {
+  const result: Partial<Record<Field, number>> = {};
+  // Prefer canonical headers: the original workbook has a separate derived 'Side' column.
+  for (const key of Object.keys(HEADERS) as Field[]) {
+    const matches = row.flatMap((value, i) =>
+      norm(value).toLowerCase() === HEADERS[key].toLowerCase() ? [i] : [],
+    );
+    if (matches.length > 1)
+      throw new Error(`Duplicate "${HEADERS[key]}" column; each source header must be unique`);
+    if (matches.length) result[key] = matches[0];
+    else {
+      const aliases = ALIASES[key]?.map((s) => s.toLowerCase()) ?? [];
+      const found = row.flatMap((value, i) =>
+        aliases.includes(norm(value).toLowerCase()) ? [i] : [],
+      );
+      if (found.length > 1) throw new Error(`Multiple columns map to "${HEADERS[key]}"`);
+      if (found.length) result[key] = found[0];
+    }
+  }
+  return result;
+}
 
 /** Headers of columns Excel DERIVES (we recompute these on export). */
 export const DERIVED_HEADERS = {
@@ -58,8 +91,8 @@ export function parsePidRef(v: unknown): string | null {
 
 export function parseGender(v: unknown): { gender: Gender; normalized: boolean } {
   const s = norm(v).toUpperCase();
-  if (s === "M") return { gender: "M", normalized: String(v).trim() !== "M" };
-  if (s === "F") return { gender: "F", normalized: String(v).trim() !== "F" };
+  if (s === "M" || s === "MALE") return { gender: "M", normalized: String(v).trim() !== "M" };
+  if (s === "F" || s === "FEMALE") return { gender: "F", normalized: String(v).trim() !== "F" };
   return { gender: "U", normalized: s !== "" && s !== "U" };
 }
 

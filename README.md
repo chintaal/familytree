@@ -1,82 +1,100 @@
-# 🌳 Family Tree
+# Family Tree
 
-A **local-first, self-hosted** web app that is a faithful **twin** of the
-`Family Details … .xlsm` genealogy workbook in **SQLite**, with interactive
-tree/graph visualizations and **import/export that round-trips the original Excel file**.
+A local-first, self-hosted family-tree application: a SQLite twin of the included
+`Family Details new format 2026 V1.6T.xlsm` workbook, with interactive visualizations
+and Excel import/export. No cloud account is required.
 
-- **No cloud, no accounts** — everything runs on your machine against a local `.sqlite` file.
-- **Excel is still your interchange format** — import the workbook, edit in a real UI, export a
-  faithful `.xlsm` (macros + all sheets preserved) that re-imports identically.
+**[Documentation home](docs/README.md)** · [User guide](docs/user-guide.md) ·
+[Installation, backups, and recovery](docs/operations.md) · [HTTP API](docs/api.md)
 
-## Quick start
+## Get started
 
-```bash
-pnpm install        # one time
-pnpm run import     # load the workbook in the repo root into SQLite (data/familytree.sqlite)
-pnpm dev            # API on :8787, web on :5173  → open http://localhost:5173
+Use **Node 24 or 26** and **pnpm 11.5.2** (pinned in `package.json`; `.node-version`
+selects Node 24). Install pnpm with `npm install --global pnpm@11.5.2` if needed.
+
+```sh
+pnpm install --frozen-lockfile
+# Optional: cp .env.example .env
+pnpm dev
 ```
 
-Production-style single server (serves the built UI from the API):
+Open [localhost:5173](http://localhost:5173). The API runs on port 8787; the app
+starts with an empty database if none exists. Choose **Add person** to start from
+scratch or use **Import → Replace family** to preview the included workbook or
+one of your own. **Replacement overwrites the current family**, including local
+edits. [Back up existing data first](docs/operations.md#create-and-keep-backups).
+The default database is `data/familytree.sqlite`. The source file is never rewritten.
 
-```bash
-pnpm build && pnpm start   # → http://localhost:8787
+To serve the production build from one process:
+
+```sh
+pnpm build
+pnpm start
 ```
+
+Open [localhost:8787](http://localhost:8787), including direct links to person pages.
+
+## Commands
+
+Run from the repository root:
+
+| Command                             | Purpose                                                                 |
+| ----------------------------------- | ----------------------------------------------------------------------- |
+| `pnpm dev`                          | Watch API and Vite frontend                                             |
+| `pnpm check`                        | Format, lint, type checks, tests, and production build; also used in CI |
+| `pnpm format` / `pnpm format:check` | Apply / check Prettier formatting                                       |
+| `pnpm lint`                         | ESLint and React hook rules, with no warnings allowed                   |
+| `pnpm typecheck`                    | Check server, shared contracts, and web                                 |
+| `pnpm test`                         | Isolated API, import, workbook fidelity, and frontend model tests       |
+| `pnpm roundtrip`                    | Workbook fidelity test only; uses memory, never the local database      |
+| `pnpm run import [path.xlsm]`       | Replace configured data from a workbook; paths relative to repo root    |
+| `pnpm run export`                   | Write `exports/family-tree-export.xlsm`                                 |
+| `pnpm build` / `pnpm start`         | Build web assets / run production API and UI                            |
+
+Optional configuration in root `.env`: `PORT` (API and Vite proxy target) and
+`FT_DB_PATH` (absolute or repo-relative SQLite path). Shell variables take precedence.
+See [setup and troubleshooting](docs/development.md).
 
 ## What it does
 
-- **Dashboard** — totals, people-per-generation, family-branch breakdown (twin of `Statistics`).
-- **All People** — searchable/filterable table; add/edit/delete people.
-- **Person profile** — relatives, inline editing, jump to tree / pedigree / cousins.
-- **Descendant tree** (D3) — twin of the `TopDown` sheets, interactive: pan/zoom, depth control,
-  click-to-re-root, couple nodes, gender colors.
-- **Ancestor pedigree** (D3) — twin of the `Ancestors` sheet.
-- **Family graph** (Cytoscape) — the whole branch as a graph; parent arrows + marriage edges.
-- **How Related?** — pick any two people; get the kinship label ("first cousins once removed")
-  and the connecting path.
-- **Cousins** — twin of the `Cousins` sheet, grouped by degree/removal.
-- **Data Quality** — missing DOB/gender/place, broken refs, cycles, duplicates, isolated people.
-- **Import / Export** — `.xlsm` (faithful twin), `.xlsx`, `.csv`, `.ged` (GEDCOM).
+- **Studio:** graph, descendant tree, pedigree, data grid, ancestor fan, descendant
+  sunburst, and family galaxy views.
+- **Overview:** totals, generation pyramid, branch matrix, and quality snapshot.
+- **People:** search/filter, add/edit/delete, profiles, relatives, and studio links.
+- **How Related? / Cousins:** kinship labels, connecting paths, degree/removal groups.
+- **Data Quality:** missing fields, broken references, cycles, duplicates, isolation.
+- **Import / Export:** preview and replace from XLSM, XLSX, CSV or GEDCOM; add or update
+  people in place from CSV or XLSX; export in all four formats.
+- **Family records:** attachments, partner records, merge previews, undo history,
+  timelines, locally positioned places, birthdays and SQLite backups.
+- **Genealogy evidence:** [reusable sources and citations](docs/citations.md) for
+  birth details and parent links, with optional links to existing attachments.
 
-## Architecture
+Keyboard: `⌘K` / `Ctrl+K` command palette, `?` shortcut help, `1–7` switch Studio views.
 
-```
-shared/   TypeScript types shared by server + web (import-type only, zero runtime)
-server/   Hono API + node:sqlite + SheetJS   (Node 26 runs the .ts directly)
-  src/db/        schema.sql + typed data-access layer
-  src/excel/     columns (header map + normalizers), import, export
-  src/services/  genealogy: ancestors, descendants, cousins, kinship, stats, quality, graph
-  src/routes/    REST API
-  scripts/       import-xlsm · export-xlsm · roundtrip-test
-web/      React + Vite + Tailwind v4 + TanStack Query + D3 + Cytoscape
-```
+## Repository
 
-### Why these choices
-- **SQLite via Node's built-in `node:sqlite`** — no native compilation (important on Node 26),
-  recursive CTEs supported. The schema models only the *source* columns; everything Excel
-  derives (children lists, counts, name lookups, grandparents) is recomputed.
-- **SheetJS with `bookVBA` + `compression`** — export starts from the stored original workbook,
-  overwrites only the source columns (matched by Person ID), and leaves the derived columns'
-  formulas for Excel to recalc. Macros and all 7 sheets survive; output ≈ original size.
-
-## Import / Export fidelity
-
-- **Import** reads the `Data` sheet **by column header** (robust to reordering), normalizes
-  gender (`m/f → M/F`), maps `DNA`/`#N/A`/blank parents to roots, stores the original row
-  (`raw_json`) and the original file bytes for faithful export.
-- **Export** reproduces a `.xlsm` that opens with macros + Statistics/Ancestors/TopDown intact.
-- **Round-trip guarantee:** `pnpm run roundtrip` imports → exports → re-imports and asserts all
-  2,078 people + relationships are identical.
-
-## Useful commands
-
-```bash
-pnpm run import [path.xlsm]   # import a workbook (defaults to the one in repo root)
-pnpm run export              # write exports/family-tree-export.xlsm
-pnpm run roundtrip          # golden import→export→import equality test
+```text
+server/       Hono API + node:sqlite + SheetJS; src/, scripts/, tests/
+web/          React + Vite + Tailwind + React Query + React Flow + D3; src/, tests/
+shared/       TypeScript API contracts (type-only)
+e2e/          Playwright browser workflows with isolated test data
+docs/         Architecture, development workflows, audit and validation evidence
+archive/      Preserved Python prototype (not part of the running application)
+.github/      CI using the same local checks, on Node 24 and 26
+data/         Local SQLite database (ignored)
+exports/      Generated workbook exports (ignored)
 ```
 
-## Roadmap (nice-to-haves)
+Start with [architecture](docs/architecture.md), [development](docs/development.md),
+[import/export](docs/import-export.md), [AGENTS.md](AGENTS.md), and the
+[development roadmap](docs/roadmap.md). The validation
+baseline, observed results, and limitations are recorded in the [audit](docs/audit.md).
 
-Photos/documents per person · timeline + map from `Place` · duplicate merge · undo/history ·
-print/PDF of any chart · birthday reminders (once DOB is filled) · GEDCOM **import**.
-```
+Workbook tests compare every modeled person field, marriages, sheet names, VBA
+bytes, and retained formulas. They do not execute macros or verify Excel rendering.
+Export updates edited source cells using stable PIDs and retains existing derived
+formulas for Excel to recalculate; see [workbook boundaries](docs/architecture.md#workbook-boundaries).
+
+Browser validation: `pnpm exec playwright install chromium`, then `pnpm test:e2e`.
+Backup: `pnpm backup`. Restore with the app stopped: `pnpm restore /absolute/path/to/backup.sqlite`.

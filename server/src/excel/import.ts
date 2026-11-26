@@ -1,15 +1,7 @@
 import * as XLSX from "xlsx";
+import { z } from "zod";
 import type { ImportReport, Person } from "@ft/shared";
-import { DATA_SHEET } from "../config.ts";
-import {
-  db,
-  resetData,
-  insertPerson,
-  insertMarriage,
-  saveTemplate,
-  recordImport,
-  setMeta,
-} from "../db/db.ts";
+import { MAX_UPLOAD_BYTES } from "../config.ts";
 import {
   HEADERS,
   norm,
@@ -17,150 +9,296 @@ import {
   parseNum,
   parsePidRef,
   parseYesNo,
+  resolveHeaders,
+  type Field,
 } from "./columns.ts";
+import { openArchive } from "./archive.ts";
+import { dataSheetPath, workbookStrings } from "./xml.ts";
+import { familySheetName, reservedRows } from "./sheet.ts";
+import { CSV_MARKER, CSV_VERSION, parseCsv } from "./csv.ts";
+import {
+  applyImport,
+  relationshipWarnings,
+  type ParsedImport,
+  type TransferMarriage,
+} from "./dataset.ts";
 
-interface Parsed {
-  person: Person;
-  rawByLetter: Record<string, unknown>;
-  intendedFather: string | null;
-  intendedMother: string | null;
-  intendedSpouse: string | null;
+const marriageInput = z
+  .array(
+    z.object({
+      partnerPid: z.string().min(1).max(100),
+      isPrimary: z.boolean(),
+      date: z.string().max(100).nullable(),
+      place: z.string().max(500).nullable(),
+      status: z.string().max(500).nullable(),
+    }),
+  )
+  .max(1000);
+
+export function dateValue(value: unknown, date1904 = false, isDate = true): string | null {
+  if (typeof value === "number" && isDate) {
+    const d = XLSX.SSF.parse_date_code(value, { date1904 });
+    if (d && d.y > 0 && d.m > 0 && d.d > 0 && !(d.y === 1900 && d.m === 2 && d.d === 29))
+      return `${String(d.y).padStart(4, "0")}-${String(d.m).padStart(2, "0")}-${String(d.d).padStart(2, "0")}`;
+  }
+  return norm(value) || null;
 }
 
-/** Import a workbook (raw bytes) into the SQLite twin. Replaces existing data. */
-export function importWorkbook(bytes: Uint8Array, filename: string): ImportReport {
-  const t0 = Date.now();
+/** Parsing is side-effect free; both preview and commit use exactly the same parser. */
+export function parseWorkbook(
+  bytes: Uint8Array,
+  filename: string,
+  update?: { existingPids: ReadonlySet<string> },
+): ParsedImport {
+  const start = Date.now();
+  if (!bytes.length) throw new Error("The selected file is empty");
+  if (bytes.length > MAX_UPLOAD_BYTES) throw new Error("File exceeds the 25 MB limit");
+  const csv = /\.csv$/i.test(filename);
+  if (!csv && !/\.(xlsx|xlsm)$/i.test(filename))
+    throw new Error("Choose an .xlsm, .xlsx, .csv or .ged file");
+  let wb: XLSX.WorkBook | undefined, ws: XLSX.WorkSheet | undefined;
+  let rows: unknown[][];
+  if (csv) rows = parseCsv(bytes);
+  else {
+    const archive = openArchive(bytes);
+    wb = XLSX.read(bytes, { type: "array", bookVBA: true, cellNF: true });
+    const name = familySheetName(wb);
+    ws = wb.Sheets[name];
+    const range = XLSX.utils.decode_range(ws["!ref"] ?? "A1");
+    if (range.e.r > 50000 || range.e.c >= 300)
+      throw new Error("Data sheet exceeds 50,000 rows or 300 columns");
+    // Read cell values directly: sheet_to_json can convert numeric dates using
+    // the wrong calendar and normalize source strings before we can preserve them.
+    const strings = workbookStrings(archive, dataSheetPath(archive, name));
+    rows = Array.from({ length: range.e.r + 1 }, (_, r) =>
+      Array.from({ length: range.e.c + 1 }, (_, c) => {
+        const address = XLSX.utils.encode_cell({ r, c });
+        const cell = ws![address];
+        return strings.get(address) ?? (cell?.t === "e" ? null : cell?.v) ?? null;
+      }),
+    );
+  }
+  if (rows.length < 2) throw new Error("Family table has no rows");
+  const idx = resolveHeaders(rows[0]);
+  if (idx.name === undefined) throw new Error('Could not find a "Name" column in the family table');
+  if (idx.pid === undefined)
+    throw new Error('Could not find a "Person ID" column in the family table');
+  const reserved = csv
+    ? new Set<number>()
+    : reservedRows(rows[0], idx, rows.length - 1, (r, c) => rows[r][c]);
   const warnings: string[] = [];
-
-  const wb = XLSX.read(bytes, { type: "array", bookVBA: true });
-  const ws = wb.Sheets[DATA_SHEET];
-  if (!ws) throw new Error(`Workbook has no "${DATA_SHEET}" sheet (found: ${wb.SheetNames.join(", ")})`);
-
-  const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: true, defval: null });
-  if (rows.length < 2) throw new Error("Data sheet has no rows");
-
-  const headerRow = rows[0] as unknown[];
-  // logical field -> column index, resolved by header name (case-insensitive)
-  const idx: Partial<Record<keyof typeof HEADERS, number>> = {};
-  headerRow.forEach((h, i) => {
-    const text = norm(h).toLowerCase();
-    for (const key of Object.keys(HEADERS) as (keyof typeof HEADERS)[]) {
-      if (text === HEADERS[key].toLowerCase() && idx[key] === undefined) idx[key] = i;
-    }
-  });
-  if (idx.pid === undefined) throw new Error('Could not find a "Person ID" column in the Data sheet');
-
-  const get = (arr: unknown[], key: keyof typeof HEADERS): unknown =>
-    idx[key] === undefined ? null : arr[idx[key]!];
-
-  const parsed: Parsed[] = [];
-  let genderNormalized = 0;
-  let parentsAsDna = 0;
-
+  const updateInput: ParsedImport["updateInput"] = update
+    ? { patches: new Map(), conflicts: [] }
+    : undefined;
+  const conflict = (message: string) => (updateInput?.conflicts ?? warnings).push(message);
+  let hasPartnerData = false;
+  if (reserved.size)
+    warnings.push(`${reserved.size} unused Person IDs at the end of the worksheet were skipped.`);
+  const get = (row: unknown[], key: Field) => (idx[key] === undefined ? null : row[idx[key]!]);
+  const people: Person[] = [],
+    known = new Set<string>();
+  const raw = new Map<string, string>();
+  const explicitMarriages = new Map<string, TransferMarriage>();
+  let genderNormalized = 0,
+    parentsAsDna = 0,
+    skippedRows = reserved.size;
+  const markerColumn = rows[0].indexOf(CSV_MARKER);
   for (let r = 1; r < rows.length; r++) {
-    const arr = rows[r] as unknown[];
+    if (reserved.has(r)) continue;
+    let arr = rows[r];
+    if (csv && markerColumn >= 0 && arr[markerColumn] === CSV_VERSION)
+      arr = arr.map((value) =>
+        typeof value === "string" && value.startsWith("'") ? value.slice(1) : value,
+      );
     const pid = norm(get(arr, "pid"));
-    if (!pid) continue; // skip blank/spacer rows
-
+    if (!pid) {
+      if (norm(get(arr, "name"))) {
+        conflict(`Row ${r + 1}: missing Person ID — row skipped.`);
+        skippedRows++;
+      }
+      continue;
+    }
+    if (pid.length > 100 || !/^[A-Za-z0-9_-]+$/.test(pid))
+      throw new Error(
+        `Invalid Person ID "${pid}" at row ${r + 1}; use up to 100 letters, numbers, underscores or hyphens`,
+      );
+    if (known.has(pid)) {
+      conflict(
+        update
+          ? `Duplicate Person ID "${pid}" at row ${r + 1}; keep only one row for this ID.`
+          : `Duplicate Person ID "${pid}" at row ${r + 1} — keeping the first occurrence.`,
+      );
+      skippedRows++;
+      continue;
+    }
+    known.add(pid);
     const g = parseGender(get(arr, "gender"));
     if (g.normalized) genderNormalized++;
-
-    const fatherRaw = get(arr, "fatherPid");
-    const motherRaw = get(arr, "motherPid");
-    const father = parsePidRef(fatherRaw);
-    const mother = parsePidRef(motherRaw);
-    if (norm(fatherRaw).toUpperCase() === "DNA" || norm(motherRaw).toUpperCase() === "DNA")
-      parentsAsDna++;
-
+    if (
+      g.gender === "U" &&
+      norm(get(arr, "gender")) &&
+      !/^(U|UNKNOWN)$/i.test(norm(get(arr, "gender")))
+    )
+      conflict(`${pid}: unrecognized gender${update ? "." : " — set to unknown."}`);
+    for (const key of ["identity", "alive"] as const)
+      if (norm(get(arr, key)) && parseYesNo(get(arr, key)) === null)
+        conflict(`${pid}: unrecognized ${HEADERS[key]}${update ? "." : " — set to unknown."}`);
+    for (const key of ["sortOrder", "siblingNumber"] as const)
+      if (norm(get(arr, key)) && parseNum(get(arr, key)) === null)
+        conflict(`${pid}: invalid ${HEADERS[key]}${update ? "." : " — left blank."}`);
+    const father = get(arr, "fatherPid"),
+      mother = get(arr, "motherPid");
+    if ([father, mother].some((v) => norm(v).toUpperCase() === "DNA")) parentsAsDna++;
+    const dobCell =
+      ws && idx.dob !== undefined ? ws[XLSX.utils.encode_cell({ r, c: idx.dob })] : undefined;
+    const dobRaw = get(arr, "dob");
     const person: Person = {
       pid,
       sortOrder: parseNum(get(arr, "sortOrder")),
       name: norm(get(arr, "name")) || pid,
       gender: g.gender,
-      dob: norm(get(arr, "dob")) || null,
-      fatherPid: null, // resolved in pass 2
-      motherPid: null,
-      spousePid: null,
+      dob: dateValue(
+        dobRaw,
+        !!wb?.Workbook?.WBProps?.date1904,
+        !dobCell ||
+          XLSX.SSF.is_date(dobCell.z ?? "") ||
+          (typeof dobRaw === "number" && dobRaw > 9999),
+      ),
+      fatherPid: parsePidRef(father),
+      motherPid: parsePidRef(mother),
+      spousePid: parsePidRef(get(arr, "spousePid")),
       siblingNumber: parseNum(get(arr, "siblingNumber")),
       identity: parseYesNo(get(arr, "identity")),
       alive: parseYesNo(get(arr, "alive")),
       whoseSide: norm(get(arr, "whoseSide")) || null,
       place: norm(get(arr, "place")) || null,
-      comment: norm(get(arr, "comment")) || null,
+      comment:
+        get(arr, "comment") === null ||
+        get(arr, "comment") === undefined ||
+        get(arr, "comment") === ""
+          ? null
+          : String(get(arr, "comment")),
     };
-
-    // keep the full original row keyed by column letter (lossless export fallback)
-    const rawByLetter: Record<string, unknown> = {};
-    for (let i = 0; i < arr.length; i++) {
-      if (arr[i] !== null && arr[i] !== undefined && arr[i] !== "")
-        rawByLetter[XLSX.utils.encode_col(i)] = arr[i];
-    }
-
-    parsed.push({
-      person,
-      rawByLetter,
-      intendedFather: father,
-      intendedMother: mother,
-      intendedSpouse: parsePidRef(get(arr, "spousePid")),
-    });
-  }
-
-  // ---- write to DB ----
-  const known = new Set(parsed.map((p) => p.person.pid));
-  const seen = new Set<string>();
-  const d = db();
-  resetData();
-  saveTemplate(filename, bytes);
-
-  d.exec("PRAGMA foreign_keys = OFF; BEGIN");
-  try {
-    // pass 1: insert all persons (refs null)
-    for (const p of parsed) {
-      if (seen.has(p.person.pid)) {
-        warnings.push(`Duplicate Person ID "${p.person.pid}" — keeping the first occurrence.`);
-        continue;
+    if (updateInput) {
+      const patch: Partial<Person> = {};
+      for (const key of Object.keys(person) as (keyof Person)[]) {
+        if (key === "pid" || key === "spousePid") continue;
+        // A blank or unknown parent sentinel is never a request to erase an existing value.
+        const value = person[key];
+        if (norm(get(arr, key)) && value !== null) Object.assign(patch, { [key]: value });
       }
-      seen.add(p.person.pid);
-      insertPerson(p.person, JSON.stringify(p.rawByLetter));
+      updateInput.patches.set(pid, patch);
+      hasPartnerData ||= !!person.spousePid || !!norm(get(arr, "marriages"));
+      people.push(person);
+      continue;
     }
-
-    // pass 2: resolve refs only when target exists; null + warn otherwise
-    const upd = d.prepare(
-      "UPDATE person SET father_pid=?, mother_pid=?, spouse_pid=? WHERE pid=?",
+    if (!norm(get(arr, "name")))
+      warnings.push(`${pid}: missing name — using Person ID as the name.`);
+    const rawRow = Object.fromEntries(
+      arr.flatMap((value, i) =>
+        value !== null && value !== undefined && value !== ""
+          ? [[XLSX.utils.encode_col(i), value]]
+          : [],
+      ),
     );
-    for (const p of parsed) {
-      if (!seen.has(p.person.pid)) continue;
-      const f = p.intendedFather && known.has(p.intendedFather) ? p.intendedFather : null;
-      const m = p.intendedMother && known.has(p.intendedMother) ? p.intendedMother : null;
-      const s = p.intendedSpouse && known.has(p.intendedSpouse) ? p.intendedSpouse : null;
-      if (p.intendedFather && !f)
-        warnings.push(`${p.person.pid}: father "${p.intendedFather}" not found — dropped.`);
-      if (p.intendedMother && !m)
-        warnings.push(`${p.person.pid}: mother "${p.intendedMother}" not found — dropped.`);
-      if (p.intendedSpouse && !s)
-        warnings.push(`${p.person.pid}: spouse "${p.intendedSpouse}" not found — dropped.`);
-      upd.run(f, m, s, p.person.pid);
-      if (s) insertMarriage(p.person.pid, s, true);
+    raw.set(pid, JSON.stringify(rawRow));
+    people.push(person);
+    const extra = norm(get(arr, "marriages"));
+    if (extra) {
+      let parsed: z.infer<typeof marriageInput>;
+      try {
+        parsed = marriageInput.parse(JSON.parse(extra));
+      } catch {
+        throw new Error(`Invalid Marriages data for ${pid} at row ${r + 1}`);
+      }
+      for (const m of parsed) {
+        const [partnerA, partnerB] = [pid, m.partnerPid].sort();
+        const key = `${partnerA}|${partnerB}`;
+        const marriage = {
+          partnerA,
+          partnerB,
+          isPrimary: m.isPrimary,
+          date: m.date,
+          place: m.place,
+          status: m.status,
+        };
+        if (
+          explicitMarriages.has(key) &&
+          JSON.stringify(explicitMarriages.get(key)) !== JSON.stringify(marriage)
+        )
+          throw new Error(`Conflicting Marriages data for ${partnerA} and ${partnerB}`);
+        explicitMarriages.set(key, marriage);
+      }
     }
-    d.exec("COMMIT");
-  } catch (e) {
-    d.exec("ROLLBACK");
-    throw e;
-  } finally {
-    d.exec("PRAGMA foreign_keys = ON");
   }
-
-  const marriages = (d.prepare("SELECT COUNT(*) c FROM marriage").get() as { c: number }).c;
-  setMeta("source_filename", filename);
-  setMeta("imported_at", new Date().toISOString());
-  recordImport(seen.size, warnings);
-
+  if (!people.length) throw new Error("No people found; existing family was kept");
+  if (update && updateInput) {
+    for (const [pid, patch] of updateInput.patches) {
+      for (const key of ["fatherPid", "motherPid"] as const) {
+        const parent = patch[key];
+        if (parent && parent === pid)
+          conflict(`${pid}: ${HEADERS[key]} refers to the same person.`);
+        else if (parent && !known.has(parent) && !update.existingPids.has(parent))
+          conflict(`${pid}: ${HEADERS[key]} "${parent}" is not in the file or the current family.`);
+      }
+    }
+    if (hasPartnerData)
+      warnings.push("Partner columns are ignored in Add/update mode. Existing partners are kept.");
+  }
+  const marriages = new Map<string, TransferMarriage>();
+  for (const p of update ? [] : people) {
+    for (const key of ["fatherPid", "motherPid", "spousePid"] as const) {
+      const pid = p[key];
+      if (pid && (!known.has(pid) || pid === p.pid)) {
+        warnings.push(
+          `${p.pid}: ${key} "${pid}" ${pid === p.pid ? "is a self reference" : "not found"} — dropped.`,
+        );
+        p[key] = null;
+      }
+    }
+    if (p.spousePid) {
+      const [partnerA, partnerB] = [p.pid, p.spousePid].sort();
+      marriages.set(`${partnerA}|${partnerB}`, {
+        partnerA,
+        partnerB,
+        isPrimary: true,
+        date: null,
+        place: null,
+        status: null,
+      });
+    }
+  }
+  for (const [key, m] of explicitMarriages) {
+    if (!known.has(m.partnerA) || !known.has(m.partnerB) || m.partnerA === m.partnerB) {
+      warnings.push(`Marriage ${key}: invalid partner reference — dropped.`);
+      continue;
+    }
+    marriages.set(key, m);
+  }
+  if (!update) relationshipWarnings(people, warnings);
   return {
-    persons: seen.size,
-    marriages,
-    warnings,
-    genderNormalized,
-    parentsAsDna,
-    durationMs: Date.now() - t0,
+    people,
+    marriages: [...marriages.values()].sort(
+      (a, b) => a.partnerA.localeCompare(b.partnerA) || a.partnerB.localeCompare(b.partnerB),
+    ),
+    raw,
+    updateInput,
+    format: csv ? "csv" : /\.xlsm$/i.test(filename) ? "xlsm" : "xlsx",
+    template: csv ? undefined : bytes,
+    report: {
+      persons: people.length,
+      marriages: marriages.size,
+      warnings,
+      genderNormalized,
+      parentsAsDna,
+      skippedRows,
+      durationMs: Date.now() - start,
+    },
   };
+}
+
+/** Import a workbook or CSV; replaces the current family atomically and saves undo history. */
+export function importWorkbook(bytes: Uint8Array, filename: string, preview = false): ImportReport {
+  const parsed = parseWorkbook(bytes, filename);
+  return preview ? parsed.report : applyImport(parsed, filename);
 }

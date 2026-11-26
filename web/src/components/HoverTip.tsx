@@ -4,7 +4,7 @@ interface Props {
   title: string;
   description: string;
   children: ReactNode;
-  side?: "right" | "top";
+  side?: "right" | "top" | "bottom";
 }
 
 export function HoverTip({ title, description, children, side = "right" }: Props) {

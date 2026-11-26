@@ -1,8 +1,5 @@
--- SQLite "twin" of the Excel workbook.
+-- Frozen version 1 baseline (also upgrades unversioned workbook databases).
 -- Source-of-truth columns are modeled; everything Excel computes is derived at query/export time.
-
-PRAGMA journal_mode = WAL;
-PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS person (
   id              INTEGER PRIMARY KEY,
@@ -66,4 +63,32 @@ CREATE TABLE IF NOT EXISTS import_run (
   at            TEXT,
   persons       INTEGER,
   warnings_json TEXT
+);
+
+-- Immutable file content is shared by attachments and retained undo states.
+CREATE TABLE IF NOT EXISTS file_blob (
+  hash TEXT PRIMARY KEY,
+  bytes BLOB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS attachment (
+  id TEXT PRIMARY KEY,
+  pid TEXT NOT NULL REFERENCES person(pid),
+  filename TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  caption TEXT NOT NULL DEFAULT '',
+  hash TEXT NOT NULL REFERENCES file_blob(hash),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_attachment_pid ON attachment(pid);
+CREATE TABLE IF NOT EXISTS place_location (
+  place TEXT PRIMARY KEY,
+  latitude REAL NOT NULL,
+  longitude REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS change_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  snapshot BLOB NOT NULL
 );

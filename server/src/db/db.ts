@@ -1,20 +1,25 @@
 import { DatabaseSync } from "node:sqlite";
-import { readFileSync, mkdirSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { mkdirSync, existsSync, chmodSync } from "node:fs";
+import { dirname } from "node:path";
 import { DB_PATH } from "../config.ts";
 import type { Person, Gender, Marriage } from "@ft/shared";
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const SCHEMA = resolve(__dirname, "schema.sql");
+import { migrate } from "./migrations.ts";
 
 let _db: DatabaseSync | null = null;
 
 export function db(): DatabaseSync {
   if (_db) return _db;
-  mkdirSync(dirname(DB_PATH), { recursive: true });
+  mkdirSync(dirname(DB_PATH), { recursive: true, mode: 0o700 });
+  const isNew = DB_PATH !== ":memory:" && !existsSync(DB_PATH);
   const d = new DatabaseSync(DB_PATH);
-  d.exec(readFileSync(SCHEMA, "utf8"));
+  try {
+    if (isNew) chmodSync(DB_PATH, 0o600);
+    migrate(d);
+    d.exec("PRAGMA journal_mode = WAL");
+  } catch (error) {
+    d.close();
+    throw error;
+  }
   _db = d;
   return d;
 }
@@ -23,13 +28,14 @@ export function db(): DatabaseSync {
 export function resetData(): void {
   const d = db();
   d.exec(
-    "DELETE FROM media; DELETE FROM marriage; DELETE FROM person; DELETE FROM import_run; DELETE FROM source_template;",
+    "DELETE FROM genealogy_source; DELETE FROM attachment; DELETE FROM media; DELETE FROM marriage; DELETE FROM person; DELETE FROM import_run; DELETE FROM source_template;",
   );
 }
 
 // ---------- row mapping ----------
 
 interface PersonRow {
+  [column: string]: string | number | null;
   pid: string;
   sort_order: number | null;
   name: string;
@@ -75,9 +81,8 @@ const PERSON_COLS =
 // ---------- person access ----------
 
 export function getPerson(pid: string): Person | null {
-  const r = db()
-    .prepare(`SELECT ${PERSON_COLS} FROM person WHERE pid = ?`)
-    .get(pid) as PersonRow | undefined;
+  const r = db().prepare(`SELECT ${PERSON_COLS} FROM person WHERE pid = ?`).get(pid) as
+    PersonRow | undefined;
   return r ? rowToPerson(r) : null;
 }
 
@@ -89,7 +94,7 @@ export function allPersons(): Person[] {
 }
 
 export function searchPersons(q: string, limit = 50): Person[] {
-  const like = `%${q.replace(/[%_]/g, "\\$&")}%`;
+  const like = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
   const rows = db()
     .prepare(
       `SELECT ${PERSON_COLS} FROM person
@@ -176,22 +181,24 @@ export function deletePerson(pid: string): boolean {
   d.prepare("UPDATE person SET mother_pid=NULL WHERE mother_pid=?").run(pid);
   d.prepare("UPDATE person SET spouse_pid=NULL WHERE spouse_pid=?").run(pid);
   d.prepare("DELETE FROM marriage WHERE partner_a=? OR partner_b=?").run(pid, pid);
+  d.prepare("DELETE FROM attachment WHERE pid=?").run(pid);
+  d.prepare("DELETE FROM media WHERE pid=?").run(pid);
   const info = d.prepare("DELETE FROM person WHERE pid=?").run(pid);
   return info.changes > 0;
 }
 
 export function nextPid(): string {
-  const row = db()
-    .prepare("SELECT pid FROM person WHERE pid LIKE 'P%' ORDER BY pid DESC LIMIT 1")
-    .get() as { pid: string } | undefined;
-  const n = row ? parseInt(row.pid.replace(/\D/g, ""), 10) + 1 : 1;
+  const n =
+    allPersons().reduce(
+      (max, p) => (/^P\d+$/.test(p.pid) ? Math.max(max, Number(p.pid.slice(1))) : max),
+      0,
+    ) + 1;
   return "P" + String(n).padStart(4, "0");
 }
 
 export function rawJsonOf(pid: string): Record<string, unknown> | null {
   const r = db().prepare("SELECT raw_json FROM person WHERE pid=?").get(pid) as
-    | { raw_json: string | null }
-    | undefined;
+    { raw_json: string | null } | undefined;
   if (!r || !r.raw_json) return null;
   try {
     return JSON.parse(r.raw_json) as Record<string, unknown>;
@@ -228,12 +235,33 @@ export function marriagesOf(pid: string): Marriage[] {
   }));
 }
 
+export function allMarriages(): Marriage[] {
+  const rows = db()
+    .prepare(`SELECT id, partner_a, partner_b, is_primary, m_date, m_place, status FROM marriage`)
+    .all() as Array<{
+    id: number;
+    partner_a: string;
+    partner_b: string;
+    is_primary: number;
+    m_date: string | null;
+    m_place: string | null;
+    status: string | null;
+  }>;
+  return rows.map((r) => ({
+    id: r.id,
+    partnerA: r.partner_a,
+    partnerB: r.partner_b,
+    isPrimary: r.is_primary !== 0,
+    date: r.m_date,
+    place: r.m_place,
+    status: r.status,
+  }));
+}
+
 export function insertMarriage(a: string, b: string, primary = true): void {
   const [x, y] = a < b ? [a, b] : [b, a]; // canonical order to dedupe via UNIQUE
   db()
-    .prepare(
-      "INSERT OR IGNORE INTO marriage (partner_a, partner_b, is_primary) VALUES (?,?,?)",
-    )
+    .prepare("INSERT OR IGNORE INTO marriage (partner_a, partner_b, is_primary) VALUES (?,?,?)")
     .run(x, y, primary ? 1 : 0);
 }
 
@@ -241,14 +269,15 @@ export function insertMarriage(a: string, b: string, primary = true): void {
 
 export function setMeta(key: string, value: string): void {
   db()
-    .prepare("INSERT INTO app_meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
+    .prepare(
+      "INSERT INTO app_meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+    )
     .run(key, value);
 }
 
 export function getMeta(key: string): string | null {
   const r = db().prepare("SELECT value FROM app_meta WHERE key=?").get(key) as
-    | { value: string }
-    | undefined;
+    { value: string } | undefined;
   return r ? r.value : null;
 }
 

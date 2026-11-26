@@ -1,6 +1,7 @@
 import dagre from "@dagrejs/dagre";
 import type { Node, Edge } from "@xyflow/react";
 import type { FlowModel, FNode } from "./model.ts";
+import type { ColorBy } from "../lib/viewPrefs.ts";
 
 export type Dir = "TB" | "LR";
 
@@ -14,6 +15,8 @@ export interface PersonNodeData extends FNode {
   nodeH: number;
   showDates: boolean;
   showSubtitle: boolean;
+  colorBy?: ColorBy;
+  maxGeneration?: number;
   [key: string]: unknown;
 }
 
@@ -27,6 +30,8 @@ export function layoutFlow(
   showDates = true,
   showSubtitle = true,
   highlightPath = false,
+  colorBy: ColorBy = "gender",
+  maxGeneration = 8,
 ): { nodes: Node[]; edges: Edge[] } {
   const g = new dagre.graphlib.Graph();
   const nodesep = Math.round((dir === "TB" ? 28 : 22) * spacing);
@@ -36,7 +41,8 @@ export function layoutFlow(
 
   for (const n of model.nodes) g.setNode(n.id, { width: nodeW, height: nodeH });
   for (const e of model.edges) {
-    if (e.kind === "parent" && g.hasNode(e.source) && g.hasNode(e.target)) g.setEdge(e.source, e.target);
+    if (e.kind === "parent" && g.hasNode(e.source) && g.hasNode(e.target))
+      g.setEdge(e.source, e.target);
   }
 
   dagre.layout(g);
@@ -47,7 +53,16 @@ export function layoutFlow(
       id: n.id,
       type: "person",
       position: { x: (p?.x ?? 0) - nodeW / 2, y: (p?.y ?? 0) - nodeH / 2 },
-      data: { ...n, dir, nodeW, nodeH, showDates, showSubtitle } as PersonNodeData,
+      data: {
+        ...n,
+        dir,
+        nodeW,
+        nodeH,
+        showDates,
+        showSubtitle,
+        colorBy,
+        maxGeneration,
+      } as PersonNodeData,
     };
   });
 

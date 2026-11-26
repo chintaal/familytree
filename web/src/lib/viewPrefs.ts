@@ -1,6 +1,11 @@
 import { createContext, useContext, useCallback, useMemo, useState, useEffect } from "react";
 
 export type NodeSize = "compact" | "normal" | "large";
+/** Vertical fan spread for enhanced tree layouts. */
+export type TreeArc = "90" | "180" | "270" | "360";
+/** Classic = original dagre layout; enhanced = binary tree with branch gaps & couples. */
+export type TreeLayout = "classic" | "enhanced";
+export type ColorBy = "gender" | "family" | "generation" | "side" | "living";
 
 export interface ViewPrefs {
   nodeSize: NodeSize;
@@ -12,6 +17,20 @@ export interface ViewPrefs {
   spacing: number;
   /** Descendant / ancestor depth for tree & pedigree views. */
   treeDepth: number;
+  /** Tree & pedigree layout engine. */
+  treeLayout: TreeLayout;
+  /** Extra gap between branching sides (paternal / maternal). 0 – 2. Enhanced layout only. */
+  branchGap: number;
+  /** Fan angle for enhanced tree layouts. */
+  treeArc: TreeArc;
+  /** Draw marriage bars between couples. Enhanced layout only. */
+  showCouples: boolean;
+  /** Dim everyone unrelated to the selected person. */
+  highlightLineage: boolean;
+  /** What determines each node's tint. */
+  colorBy: ColorBy;
+  /** Show the floating color legend. */
+  showLegend: boolean;
 }
 
 export const NODE_SIZES: Record<NodeSize, { w: number; h: number }> = {
@@ -28,6 +47,13 @@ export const DEFAULT_VIEW_PREFS: ViewPrefs = {
   showGrid: true,
   spacing: 1,
   treeDepth: 6,
+  treeLayout: "classic",
+  branchGap: 0.75,
+  treeArc: "180",
+  showCouples: true,
+  highlightLineage: true,
+  colorBy: "gender",
+  showLegend: false,
 };
 
 const STORAGE_KEY = "ft-view-prefs";

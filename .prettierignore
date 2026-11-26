@@ -1,0 +1,14 @@
+pnpm-lock.yaml
+node_modules/
+dist/
+data/
+exports/
+archive/
+.venv*/
+.git/
+.pnpm-store/
+.claude/
+playwright-report/
+test-results/
+# Vendored geographic data keeps its upstream layout.
+web/src/assets/world-land.json

@@ -5,17 +5,37 @@
   "type": "module",
   "description": "Local-first family-tree app — a SQLite twin of the Excel workbook, with .xlsm import/export.",
   "scripts": {
-    "dev": "concurrently -n server,web -c blue,magenta \"pnpm --filter @ft/server run dev\" \"pnpm --filter @ft/web run dev\"",
+    "dev": "concurrently --kill-others-on-fail -n server,web -c blue,magenta \"pnpm --filter @ft/server run dev\" \"pnpm --filter @ft/web run dev\"",
     "build": "pnpm --filter @ft/web run build",
     "import": "pnpm --filter @ft/server run import",
     "export": "pnpm --filter @ft/server run export",
     "roundtrip": "pnpm --filter @ft/server run roundtrip",
-    "start": "pnpm --filter @ft/server run start"
+    "start": "pnpm --filter @ft/server run start",
+    "backup": "pnpm --filter @ft/server run backup",
+    "restore": "pnpm --filter @ft/server run restore",
+    "test:e2e": "playwright test",
+    "typecheck": "pnpm -r --if-present run typecheck && tsc --project tsconfig.tools.json",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "pnpm -r --if-present run test",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build"
   },
   "devDependencies": {
-    "concurrently": "^9.1.0"
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^24.19.2",
+    "concurrently": "^9.1.0",
+    "eslint": "^10.15.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^16.5.0",
+    "prettier": "^3.10.1",
+    "typescript": "5.9.3",
+    "typescript-eslint": "^8.73.0"
   },
   "engines": {
-    "node": ">=23.6"
-  }
+    "node": ">=24 <27",
+    "pnpm": ">=11 <12"
+  },
+  "packageManager": "pnpm@11.5.2"
 }

@@ -11,3 +11,14 @@ exports/
 .env
 .env.*
 !.env.example
+.venv*/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+coverage/
+*.tsbuildinfo
+.pnpm-store/
+playwright-report/
+test-results/
+*.sqlite.lock
+*.sqlite.restore-*

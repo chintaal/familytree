@@ -1,7 +1,11 @@
 import type { Gender } from "@ft/shared";
 
 export function genderColor(g: Gender): string {
-  return g === "M" ? "var(--color-male)" : g === "F" ? "var(--color-female)" : "var(--color-unknown)";
+  return g === "M"
+    ? "var(--color-male)"
+    : g === "F"
+      ? "var(--color-female)"
+      : "var(--color-unknown)";
 }
 
 export function genderLabel(g: Gender): string {

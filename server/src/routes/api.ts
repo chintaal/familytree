@@ -1,6 +1,12 @@
 import { Hono } from "hono";
+import { features } from "./features.ts";
+import { change } from "../services/history.ts";
+import { personInput, validatePerson } from "../services/validation.ts";
+import { setPrimarySpouse } from "../services/marriages.ts";
+import { transfers } from "./transfers.ts";
+import { citationRoutes } from "./citations.ts";
 import { z } from "zod";
-import type { Person } from "@ft/shared";
+import type { Person, PersonView, MarriageRow } from "@ft/shared";
 import {
   getPerson,
   allPersons,
@@ -10,6 +16,7 @@ import {
   deletePerson,
   nextPid,
   getMeta,
+  allMarriages,
 } from "../db/db.ts";
 import {
   personView,
@@ -21,11 +28,31 @@ import {
   statistics,
   qualityReport,
   graphData,
+  invalidateIndex,
+  getDataVersion,
+  getIndex,
 } from "../services/genealogy.ts";
-import { importWorkbook } from "../excel/import.ts";
-import { exportXlsm, exportXlsx, exportCsv, exportGedcom } from "../excel/export.ts";
+import { getDerived, invalidateDerived } from "../services/derived.ts";
+import { rollupsFor, subtreeStats } from "../services/kinship.ts";
 
 export const api = new Hono();
+api.route("/", features);
+
+function invalidateAll(): void {
+  invalidateIndex();
+  invalidateDerived();
+}
+
+api.route("/", citationRoutes(invalidateAll));
+
+function enrichPerson(pv: Omit<PersonView, "generation" | "clusterId">): PersonView {
+  const derived = getDerived();
+  return {
+    ...pv,
+    generation: derived.generationOf.get(pv.pid) ?? 0,
+    clusterId: derived.clusterOf.get(pv.pid) ?? -1,
+  };
+}
 
 api.get("/health", (c) => c.json({ ok: true, persons: allPersons().length }));
 
@@ -34,40 +61,57 @@ api.get("/meta", (c) =>
     sourceFilename: getMeta("source_filename"),
     importedAt: getMeta("imported_at"),
     persons: allPersons().length,
+    dataVersion: getDataVersion(),
   }),
 );
 
 // ---- persons ----
 api.get("/persons", (c) => {
   const q = c.req.query("q");
-  const limit = Number(c.req.query("limit") ?? 50);
-  if (q && q.trim()) return c.json(searchPersons(q.trim(), limit));
-  return c.json(allPersons());
+  const limit = z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(50000)
+    .parse(c.req.query("limit") ?? 50);
+  const gender = c.req.query("gender");
+  const alive = c.req.query("alive");
+  const side = c.req.query("side");
+  const generation = c.req.query("generation");
+  const hasChildren = c.req.query("hasChildren");
+
+  let list = q && q.trim() ? searchPersons(q.trim(), 50000) : allPersons();
+
+  if (gender) list = list.filter((p) => p.gender === gender);
+  if (alive === "true") list = list.filter((p) => p.alive === true);
+  else if (alive === "false") list = list.filter((p) => p.alive === false);
+  if (side) list = list.filter((p) => p.whoseSide === side);
+  if (generation !== undefined && generation !== "") {
+    const derived = getDerived();
+    const g = z.coerce.number().int().min(0).max(50000).parse(generation);
+    list = list.filter((p) => (derived.generationOf.get(p.pid) ?? 0) === g);
+  }
+  if (hasChildren === "true")
+    list = list.filter((p) => (getIndex().kids.get(p.pid)?.length ?? 0) > 0);
+  else if (hasChildren === "false")
+    list = list.filter((p) => (getIndex().kids.get(p.pid)?.length ?? 0) === 0);
+
+  return c.json(q?.trim() || c.req.query("limit") ? list.slice(0, limit) : list);
 });
 
 api.get("/persons/:pid", (c) => {
   const v = personView(c.req.param("pid"));
-  return v ? c.json(v) : c.json({ error: "not found" }, 404);
+  return v ? c.json(enrichPerson(v)) : c.json({ error: "not found" }, 404);
+});
+
+api.get("/persons/:pid/rollups", (c) => {
+  const r = rollupsFor(c.req.param("pid"));
+  return r ? c.json(r) : c.json({ error: "not found" }, 404);
 });
 
 api.get("/persons/:pid/relatives", (c) => {
   const r = relativesOf(c.req.param("pid"));
   return r ? c.json(r) : c.json({ error: "not found" }, 404);
-});
-
-const personInput = z.object({
-  name: z.string().min(1),
-  gender: z.enum(["M", "F", "U"]).optional(),
-  dob: z.string().nullable().optional(),
-  fatherPid: z.string().nullable().optional(),
-  motherPid: z.string().nullable().optional(),
-  spousePid: z.string().nullable().optional(),
-  siblingNumber: z.number().nullable().optional(),
-  identity: z.boolean().nullable().optional(),
-  alive: z.boolean().nullable().optional(),
-  whoseSide: z.string().nullable().optional(),
-  place: z.string().nullable().optional(),
-  comment: z.string().nullable().optional(),
 });
 
 api.post("/persons", async (c) => {
@@ -91,8 +135,13 @@ api.post("/persons", async (c) => {
     place: d.place ?? null,
     comment: d.comment ?? null,
   };
-  insertPerson(person);
-  return c.json(personView(person.pid), 201);
+  validatePerson(person);
+  change(`Add ${person.name} (${person.pid})`, () => {
+    insertPerson(person);
+    setPrimarySpouse(person.pid, null, person.spousePid);
+  });
+  invalidateAll();
+  return c.json(enrichPerson(personView(person.pid)!), 201);
 });
 
 api.put("/persons/:pid", async (c) => {
@@ -101,24 +150,44 @@ api.put("/persons/:pid", async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = personInput.partial().safeParse(body);
   if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
-  updatePerson(pid, parsed.data as Partial<Person>);
-  return c.json(personView(pid));
+  const existing = getPerson(pid)!;
+  const merged = { ...existing, ...parsed.data };
+  validatePerson(merged);
+  change(`Edit ${existing.name} (${pid})`, () => {
+    updatePerson(pid, parsed.data as Partial<Person>);
+    setPrimarySpouse(pid, existing.spousePid, merged.spousePid);
+  });
+  invalidateAll();
+  return c.json(enrichPerson(personView(pid)!));
 });
 
 api.delete("/persons/:pid", (c) => {
-  const ok = deletePerson(c.req.param("pid"));
+  const pid = c.req.param("pid");
+  if (!getPerson(pid)) return c.json({ error: "Person not found" }, 404);
+  const ok = change(`Delete ${getPerson(pid)!.name} (${pid})`, () => deletePerson(pid));
+  if (ok) invalidateAll();
   return c.json({ deleted: ok }, ok ? 200 : 404);
 });
 
 // ---- views ----
 api.get("/tree/:pid", (c) => {
-  const depth = Number(c.req.query("depth") ?? 6);
+  const depth = z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(15)
+    .parse(c.req.query("depth") ?? 6);
   const t = descendantTree(c.req.param("pid"), depth);
   return t ? c.json(t) : c.json({ error: "not found" }, 404);
 });
 
 api.get("/ancestors/:pid", (c) => {
-  const gen = Number(c.req.query("gen") ?? 6);
+  const gen = z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(12)
+    .parse(c.req.query("gen") ?? 6);
   const t = ancestorTree(c.req.param("pid"), gen);
   return t ? c.json(t) : c.json({ error: "not found" }, 404);
 });
@@ -129,49 +198,79 @@ api.get("/relationship", (c) => {
   const from = c.req.query("from");
   const to = c.req.query("to");
   if (!from || !to) return c.json({ error: "from & to required" }, 400);
+  if (!getPerson(from) || !getPerson(to)) return c.json({ error: "Person not found" }, 404);
   return c.json(relationship(from, to));
 });
 
 api.get("/stats", (c) => c.json(statistics()));
 api.get("/quality", (c) => c.json(qualityReport()));
-api.get("/graph", (c) => c.json(graphData(c.req.query("side") || undefined)));
 
-// ---- import / export ----
-api.post("/import", async (c) => {
-  const body = await c.req.parseBody();
-  const file = body["file"];
-  if (!(file instanceof File)) return c.json({ error: "no file uploaded (field 'file')" }, 400);
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  try {
-    const report = importWorkbook(bytes, file.name);
-    return c.json(report);
-  } catch (e) {
-    return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
+api.get("/graph", (c) => {
+  const side = c.req.query("side") || undefined;
+  const clusterParam = c.req.query("cluster");
+  const genParam = c.req.query("generation");
+  const base = graphData(side);
+  const derived = getDerived();
+
+  let nodes = base.nodes.map((n) => ({
+    ...n,
+    generation: derived.generationOf.get(n.id) ?? 0,
+    clusterId: derived.clusterOf.get(n.id) ?? -1,
+  }));
+  if (clusterParam !== undefined && clusterParam !== "") {
+    const cid = z.coerce.number().int().min(0).parse(clusterParam);
+    nodes = nodes.filter((n) => n.clusterId === cid);
   }
+  if (genParam !== undefined && genParam !== "") {
+    const g = z.coerce.number().int().min(0).parse(genParam);
+    nodes = nodes.filter((n) => n.generation === g);
+  }
+  const nodeIds = new Set(nodes.map((n) => n.id));
+  const edges = base.edges.filter((e) => nodeIds.has(e.source) && nodeIds.has(e.target));
+  return c.json({ nodes, edges });
 });
 
-api.get("/export", (c) => {
-  const format = c.req.query("format") ?? "xlsm";
-  const base = "family-tree";
-  if (format === "csv") {
-    c.header("Content-Type", "text/csv; charset=utf-8");
-    c.header("Content-Disposition", `attachment; filename="${base}.csv"`);
-    return c.body(exportCsv());
-  }
-  if (format === "gedcom" || format === "ged") {
-    c.header("Content-Type", "text/plain; charset=utf-8");
-    c.header("Content-Disposition", `attachment; filename="${base}.ged"`);
-    return c.body(exportGedcom());
-  }
-  if (format === "xlsx") {
-    const buf = exportXlsx();
-    c.header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-    c.header("Content-Disposition", `attachment; filename="${base}.xlsx"`);
-    return c.body(buf);
-  }
-  // default: faithful .xlsm twin
-  const buf = exportXlsm();
-  c.header("Content-Type", "application/vnd.ms-excel.sheet.macroEnabled.12");
-  c.header("Content-Disposition", `attachment; filename="${base}.xlsm"`);
-  return c.body(buf);
+// ---- clusters & marriages ----
+api.get("/clusters", (c) => c.json(getDerived().clusters));
+
+/** Cheap {pid, generation, clusterId} lookup for every person — lets the web app
+ * color-by-family/generation in views (tree/pedigree/fan) whose base payload
+ * (TreeNode/AncestorNode) doesn't carry cluster membership. */
+api.get("/person-index", (c) => {
+  const derived = getDerived();
+  const rows = allPersons().map((p) => ({
+    pid: p.pid,
+    generation: derived.generationOf.get(p.pid) ?? 0,
+    clusterId: derived.clusterOf.get(p.pid) ?? -1,
+  }));
+  return c.json(rows);
 });
+
+api.get("/subtree/:pid/stats", (c) => {
+  const r = subtreeStats(c.req.param("pid"));
+  return r ? c.json(r) : c.json({ error: "not found" }, 404);
+});
+
+api.get("/marriages", (c) => {
+  const derived = getDerived();
+  const rows: MarriageRow[] = allMarriages().map((m) => {
+    const a = getPerson(m.partnerA);
+    const b = getPerson(m.partnerB);
+    return {
+      id: m.id,
+      partnerA: m.partnerA,
+      partnerB: m.partnerB,
+      isPrimary: m.isPrimary,
+      date: m.date,
+      place: m.place,
+      status: m.status,
+      sideA: a?.whoseSide ?? null,
+      sideB: b?.whoseSide ?? null,
+      clusterId: derived.clusterOf.get(m.partnerA) ?? null,
+    };
+  });
+  return c.json(rows);
+});
+
+// File transfers share the same validation, preview and undo rules across formats.
+api.route("/", transfers);

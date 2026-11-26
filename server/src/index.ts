@@ -1,27 +1,20 @@
 import { serve } from "@hono/node-server";
-import { serveStatic } from "@hono/node-server/serve-static";
-import { Hono } from "hono";
-import { cors } from "hono/cors";
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
-import { api } from "./routes/api.ts";
+import { app } from "./app.ts";
 import { db } from "./db/db.ts";
-import { ROOT, PORT } from "./config.ts";
+import { acquireDatabaseLock } from "./services/lock.ts";
+import { DB_PATH, HOST, PORT } from "./config.ts";
 
-db(); // open + ensure schema
-
-const app = new Hono();
-app.use("/api/*", cors());
-app.route("/api", api);
-
-// serve the built frontend in production (web/dist), if present
-const dist = resolve(ROOT, "web", "dist");
-if (existsSync(dist)) {
-  app.use("/*", serveStatic({ root: "./web/dist" }));
-  app.get("/*", serveStatic({ path: "./web/dist/index.html" }));
-}
-
-serve({ fetch: app.fetch, port: PORT }, (info) => {
-  console.log(`\n  Family Tree API → http://localhost:${info.port}/api/health`);
-  if (existsSync(dist)) console.log(`  App             → http://localhost:${info.port}/`);
-});
+const release = acquireDatabaseLock(DB_PATH);
+process.on("exit", release);
+db();
+const server = serve({ fetch: app.fetch, hostname: HOST, port: PORT }, (info) =>
+  console.log(`Family Tree → http://${HOST}:${info.port}`),
+);
+for (const signal of ["SIGINT", "SIGTERM"] as const)
+  process.once(signal, () => {
+    server.close(() => {
+      db().close();
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(1), 10000).unref();
+  });

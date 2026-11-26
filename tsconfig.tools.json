@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "types": ["node"],
+    "paths": { "@ft/shared": ["./shared/types.ts"] }
+  },
+  "include": ["playwright.config.ts", "e2e"]
+}

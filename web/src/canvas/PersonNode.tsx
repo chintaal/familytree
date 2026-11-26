@@ -1,11 +1,19 @@
 import { memo } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { formatDate, formatDeath, genderHex } from "../lib/format.ts";
+import { formatDate, formatDeath } from "../lib/format.ts";
+import { resolveTint } from "../lib/colors.ts";
 import type { PersonNodeData } from "./layout.ts";
 
 function PersonNodeBase({ data }: NodeProps) {
   const d = data as PersonNodeData;
-  const tint = genderHex(d.gender);
+  const tint = resolveTint(d.colorBy ?? "gender", {
+    gender: d.gender,
+    alive: d.alive,
+    side: d.side,
+    generation: d.generation,
+    clusterId: d.clusterId,
+    maxGeneration: d.maxGeneration,
+  });
   const deceased = d.alive === false;
   const w = d.nodeW ?? 252;
   const h = d.nodeH ?? 104;
@@ -29,7 +37,10 @@ function PersonNodeBase({ data }: NodeProps) {
               <span className="rf-card__date-dot" />
               {formatDate(d.dob)}
             </span>
-            <span className="rf-card__date rf-card__date--death" data-deceased={deceased || undefined}>
+            <span
+              className="rf-card__date rf-card__date--death"
+              data-deceased={deceased || undefined}
+            >
               <span className="rf-card__date-dot" />
               {formatDeath(d.alive)}
             </span>
