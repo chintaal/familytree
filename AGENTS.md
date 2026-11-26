@@ -1,5 +1,56 @@
 # Working in Family Tree
 
+## Product and engineering brief
+
+This is the single-file handoff for coding assistants. The root `AGENTS.md`,
+`CODEX.md` and `CLAUDE.md` carry the same instructions. Use the active request
+to choose the scope of a change. The milestones below are proposals.
+[Complete plan](docs/roadmap.md) · [Organized chapters](docs/plan/README.md)
+
+Family Tree serves the person maintaining a private family archive. A relative
+should be able to find someone by name, follow a relationship and inspect the
+evidence for a fact or photo. Keep the working archive local, usable from one
+computer, and recoverable from a complete SQLite backup. Preserve stable PIDs,
+original workbook bytes, uncertain dates and the provenance of recorded facts.
+
+**Starting point.** The app already provides seven Studio views, editable
+profiles, multiple partners, kinship paths and cousins, duplicate review and
+merge, quality checks, attachments and captions, four citable person facts,
+a birth timeline, manual map pins, birthdays, import previews, whole-family
+undo and backups. Person fields come from a fixed schema. Current profiles
+show initials. Planning examples of custom fields and portraits describe
+future behavior. Use the [user guide](docs/user-guide.md) for shipped workflows.
+
+| Proposed milestone                        | What to deliver                                                                                                                                             | Acceptance example                                                                                                                                |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M1. Profiles, fields and portraits        | Repair entry from Home, group profile details, support six custom field types and a primary portrait chosen from the person's own photos.                   | Keep the text value `0017`, numeric zero and an explicit “No” distinct. Reopen the same portrait and values after backup restore.                 |
+| M2. Names, life events and evidence       | Repeatable names and events with precision, participants, places and claim-level citations. Start with death, residence and marriage dates on the timeline. | Two accounts of a birth can coexist with separate citations. A preferred claim controls the headline while the other remains inspectable.         |
+| M3. Relationships and research            | Represent adoptive, step, foster and guardian relationships, partnership history, source reuse and unresolved research questions.                           | A blended family can see every recorded link. Biological ancestry results follow the selected relationship policy.                                |
+| M4. Media collection                      | Albums, multi-person tagging, crop, caption, accessible description, date taken, place, photographer and credit.                                            | One group photo can illustrate two people and an event. Removing an album membership preserves their uses and original bytes.                     |
+| M5. Exploration and print                 | Searchable field columns, progressive chart detail, bounded expansion, accessible lists and paginated or vector output.                                     | Inspect a repeated ancestor, return to the original selection and print a readable branch with page continuations.                                |
+| M6. Recovery, exchange and private copies | Restore previews, selective recovery, reviewed mappings, export coverage and living-person redaction.                                                       | Preserve another person's later edit during a selective restore. Verify the downloaded private copy excludes the hidden metadata and image bytes. |
+
+### Picking up the first milestone
+
+1. **Entry and profile.** Trace `/?new=1` from `StudioShell` through the query
+   flag and inspector in `StudioHub`. Verify add and cancel on empty and populated
+   archives. Give the person header a stable identity, then make facts, family,
+   media and evidence reachable by keyboard and on a narrow screen.
+2. **Family-defined facts.** Use one family-wide definition catalog, stable option
+   IDs and one optional typed value per person and definition. Start with short
+   text, long text, number, partial date, yes/no and single choice. A field label
+   is user data. SQL migrations owned by the app create the tables and indexes.
+   The profile submits a typed operation. Validate both the value and the choice's
+   owning field. Include clear, merge conflict, replacement and undo cases.
+3. **Photographs.** Separate photos from documents and open a selected photo at
+   reading size. Persist a primary portrait reference in SQLite. Keep originals
+   and captions, clear a deleted portrait reference atomically and fall back to
+   initials. Rehearse two-portrait merge, undo and restore on a synthetic family.
+
+Record release proof and advance a milestone after its acceptance checks pass.
+The delivery chapter gives file entry points and cases for these changes.
+[Milestones and acceptance](docs/plan/06-delivery.md) · [Schema and field examples](docs/plan/02-records-and-fields.md)
+
 ## Repository map
 
 - `server/src/`: Hono HTTP API, SQLite access, workbook I/O, genealogy services.

@@ -1,45 +1,299 @@
-# Development roadmap
+# Family Tree product and engineering plan
 
-Family Tree is a local, single-user tool. Keep the Excel round trip, privacy, and
-recoverability intact while extending the genealogy model. This is a prioritized
-backlog, not a claim that all items are scheduled.
+**Proposed scope · 27 November 2026.** Build a private family archive where someone can identify a relative, see how they are connected, and inspect the evidence behind a fact or photograph. The first proposed milestone combines readable profiles, family-defined fields and a saved portrait. The product scope identifies the existing baseline.
 
-## Current baseline
+## Contents
 
-- Core Studio, profiles, relationship tools, quality reports, attachments,
-  partner records, duplicate merge, heritage views, chart printing, history,
-  SQLite backups, and [genealogy sources and citations](citations.md) are implemented.
-- Transfers support replacement from XLSM, XLSX, CSV, and GEDCOM. Add/update from
-  CSV/XLSX is a conservative first version: exact IDs, nonblank person fields,
-  parent links, no deletions, and no partner changes. See [transfer rules](import-export.md).
-- Existing proof covers workbook package fidelity, not Excel rendering or macro
-  execution. Validate those on a disposable export in desktop Excel before a
-  workbook-sensitive release. Do not open or rewrite the canonical fixture as a
-  writable validation target.
+1. [Product scope](#product-scope)
+2. [Records, evidence and custom fields](#records-evidence-and-custom-fields)
+3. [Photographs, profiles and exploration](#photographs-profiles-and-exploration)
+4. [Engineering and preservation](#engineering-and-preservation)
+5. [Workspace design](#workspace-design)
+6. [Delivery sequence and acceptance](#delivery-sequence-and-acceptance)
 
-## Next milestones
+This file contains every chapter. Contributors can edit the organized edition and use the shorter agent brief to pick up an authorized change. [Organized plan](plan/README.md) · [Agent brief](../AGENTS.md) · [Current user guide](user-guide.md)
 
-| Feature             | First useful slice                                                                                                                                               |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Life events         | Add dated death and residence records. Bring existing marriage dates into the timeline and label partial dates without inventing missing values.                 |
-| Richer family links | Add typed adoptive and step links without replacing the existing biological ancestry calculation or workbook columns.                                            |
-| Targeted recovery   | Show what a history restore would change. Introduce per-person restore only if it can preserve later unrelated edits.                                            |
-| Import improvements | Consider explicit clearing, partner changes, or reviewed cross-file GEDCOM matching as separate modes or steps. Never guess identity by name.                    |
-| Print and scale     | Measure initial Studio load and large-tree interactions using fixtures. Prioritize vector or paginated output if large trees are routinely printed.              |
-| Sharing             | Treat private read-only sharing as a separate decision. Design access controls and protection for living people before opening the app beyond the local machine. |
+<!-- plan chapters -->
 
-## Handoff checklist for coding agents
+## Product scope
 
-1. Read [AGENTS.md](../AGENTS.md), inspect `git status --short` and relevant diffs, and
-   identify the smallest change that meets the feature's acceptance criteria.
-2. For server features, keep SQL in `server/src/db/`, rules in `server/src/services/`,
-   and transport in `server/src/routes/`. Use `shared/types.ts` for the contract.
-   For browser features, use `web/src/lib/api.ts` and keep domain logic testable
-   without a browser where possible.
-3. Add focused tests first for failure modes that can lose data: stale previews,
-   partial writes, invalid relationships, history, and compatibility with earlier
-   files. Test API behavior through `createApp().request()` and browser behavior
-   with the existing Playwright-owned database.
-4. Run `pnpm check` and the relevant Playwright journey. Record versions, test
-   results, and any checks that could not run. Preserve unrelated staged and
-   unstaged changes. Never use the real database to prove that an import works.
+**Who this serves.** A family historian maintains one family archive on a computer they control. They may start with one remembered name, a box of photographs or an inherited workbook. A relative sitting beside them should be able to find someone, understand how they are related, and tell which information comes from a record and which comes from a recollection.
+
+**Proposed M1 outcome.** From the home screen, add the first person or preview an import. Open a profile, record a family-specific fact, attach a photograph and distinguish it from a document. Move from that profile to a parent, child or chart, then return to the same record. Recover the family after an erroneous edit. The release sequence at the end of this plan assigns later features their own acceptance tests.
+
+### Four journeys that determine priorities
+
+| Starting question                 | Shortest useful path                                                                                   | Evidence that it works                                                                                                 |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| Where does this person belong?    | Search by name or PID → disambiguate using dates, place and relatives → profile → focused pedigree     | Two people with the same name lead to distinct profiles. Reopening a chart URL restores its focus.                     |
+| What do we know about their life? | Profile → recorded facts → events and citations → original record or photograph                        | Partial dates keep their precision. Unrecorded information stays distinguishable from an explicit “No.”                |
+| How are we related?               | Select two people → read the relationship and intermediate people → inspect the same path on the chart | A plain-language path handles multiple partners, disconnected people and repeated ancestors.                           |
+| Can I preserve this work?         | Review import changes → confirm → inspect History → restore an owned backup on another instance        | Stable PIDs, local-only material, original workbook package and undo history survive the documented preservation path. |
+
+### Starting point
+
+The current repository already has a working Hono API, SQLite store, React application and seven Studio views. The family model includes parent pointers, multiple partner records, a birth timeline, offline place pins, birthdays, relative and cousin searches, duplicates, quality reports, citations on four facts, attachment files, chart export, undo and complete backups. The included XLSM is a workbook fidelity fixture. Tests use synthetic families or disposable copies.
+
+Build on the existing single-user, single-server deployment. The first release keeps working without an account, external geocoder, font service or media host. Treat a full SQLite backup as private family material. M6 proposes reviewed, redacted file exports. Hosted read-only sharing, accounts, collaborative editing and automated identity matching would each need a separate product decision.
+
+### Scope priorities
+
+1. **Capture and retrieve.** Fast first-person entry, visible family links, typed custom facts, legible profiles and a usable photo viewer. Ship in small changes that also preserve the archive.
+2. **Represent evidence accurately.** Repeatable names, events and places, uncertain dates, richer relationships, reusable sources and claim-level citations. Keep conflicting testimony inspectable.
+3. **Explore at different scales.** A readable list for thousands of records, a focused explanation for one relationship, a browsable album and printable trees. Use each surface for a specific question.
+4. **Exchange and preserve.** Advertise exactly what each export carries, provide a reviewed change set for imports, measure large-tree behavior, and rehearse backup recovery before expansion.
+
+A suggested historical fact, inferred relationship or machine-generated caption enters the archive only through an explicit human edit. Person identity uses stable PIDs across renames and imports. Family relationships come from recorded links. Names, household membership, photographs and surnames alone do not establish a parent link.
+
+## Records, evidence and custom fields
+
+A family member should be able to enter a name and return to the tree in one step. A researcher should be able to record two competing birth dates, their sources and the reason for preferring one. Keep quick entry small and let the full profile carry the research.
+
+### Starting records
+
+Preserve the external Person ID exactly, including case and leading zeros. The existing person record carries display name, gender code, birth date text, father and mother PIDs, primary spouse PID, sibling number, sort order, identity confirmation, living status, branch, place and comment. Partner records already hold multiple partnerships, a primary flag, date, place and status. Sources can already support the recorded birth date, place and two parent links. Generation, family component and relative counts are computed from links.
+
+Keep the legacy place text verbatim. The profile calls it “Place”, the citation editor calls it “Birth place” and the GEDCOM exporter can put it in a residence record. When introducing life events, let the editor identify which event a place belongs to. Keep its existing citations attached to the original claim until that decision.
+
+### Proposed record catalog from M2 onward
+
+Start M2 with death and residence events, recorded place interpretation, partnership dates on the timeline, and partial dates. Expand the other record groups as their editors, evidence links and displays become usable. The catalog specifies the destination. Each row can be delivered independently of the full catalog.
+
+| Record                   | Fields and cardinality                                                                                                                                                                                                      | How a family member uses it                                                                                                                     |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Names                    | One preferred display name. Repeatable birth, married, adopted, nickname, alternate-script and transliterated names with full text, optional parts, language, script and dates in use.                                      | Find a relative by an earlier spelling. Show the preferred name on tree cards and all names on the profile. Accept a single-part name.          |
+| Identity and affiliation | Stable PID, identity confirmation, optional pronouns, branch labels, languages and repeatable external references with issuing collection and identifier. Keep imported gender and any self-described text distinguishable. | Disambiguate two people with the same name using family, place or dates. Keep identifiers as text.                                              |
+| Vital events             | Repeatable birth, naming, adoption, death, funeral, burial and cremation events. Each has participants and roles, date expression, place, description and evidence. A burial can carry cemetery, plot and inscription.      | Show life dates in the header and each supported event on the timeline. Support a deceased person with an unknown death date.                   |
+| Homes and movement       | Repeatable residences, migrations and household memberships with start/end dates, historical place spelling, origin, destination and household role where applicable.                                                       | Trace successive homes and list residents at a chosen date. Allow a place description without coordinates.                                      |
+| Learning and work        | Repeatable education and occupation periods with school or employer, field of study, qualification, role, start/end and place.                                                                                              | Connect a graduation photograph to the graduation event and compare periods of work in two cities.                                              |
+| Family relationships     | Parent, child and partner participants with role, relationship kind, start/end where known, status, evidence and notes. Support biological, adoptive, step, foster and guardian links.                                      | Show a child's adoptive and birth families together. Preserve the family's wording for a partnership and allow multiple partnerships over time. |
+| Stories and research     | Story title, text, language, narrator, recorder, interview date and people mentioned. Research question, candidate answer, evidence, reason for preference and open/resolved status.                                        | Save an oral history in its original language and keep an unresolved detail discoverable from the profile.                                      |
+| Places                   | Display name, historical and local aliases, enclosing locality/region/country, coordinates, coordinate precision and source.                                                                                                | Distinguish identically named towns. A region-level observation can be shown at its stated precision.                                           |
+| Sources and citations    | Source title, author/creator, collection, repository, reference code, publication date and optional attachment. Each claim citation carries locator, transcription, note and assessment.                                    | Reuse one census page across people, cite different lines and inspect the exact value each citation supports.                                   |
+
+Use a repeatable record when something can happen twice, have a witness, or have competing evidence. Give each claim an ID so revisions can distinguish an alias edit from a new claim. Events may span people. A wedding shared by two partners should appear once on the family timeline and once for each partner on their own profile. Read the existing marriage date directly until a migration can preserve the marriage ID and evidence links.
+
+Store date expressions as the original text plus parsed precision and bounds where known. Support exact, year/month, year, before, after, approximate, range and unparsed historical text. Use bounds for sorting. Render “about 1910” as entered and list undated events separately. Keep unknown life status, unconfirmed identity and missing values distinct. Calculate ages only to the precision the underlying dates support.
+
+### M1 proposal for a field a family can define
+
+The baseline has a fixed person schema. In M1, add a field catalog to each family database and let an editor define a field from any profile. Examples include “Register entry” as text, “Years in village” as a number and “Interview recorded” as yes/no. Make the new definition available on every profile. Permit one optional value per person per definition. Build six input types spanning short text, long text, number, partial calendar date, yes/no and single choice. Clear a value to return it to unrecorded. Preserve zero, an explicit “No”, Unicode and identifiers such as `0072-A`. Pick the text type for identifiers.
+
+Keep field IDs stable and labels unique in the catalog. Validate values on the server against the saved definition, including calendar precision and choice membership. Store user labels, choices and values as bound parameters. Drive the form and reader from that catalog so creating a field makes its input available immediately.
+
+Use the app’s existing versioned migrations for physical DDL. Add a definition table keyed by immutable field ID and a value table keyed by `(pid, field_id)`, with foreign keys and a unique normalized name per catalog. For each kind, define one stored representation, validator and formatter. A family editor can then change the available fields through the catalog. For a frequently filtered numeric field, first measure the typed value query. If it needs an index or a dedicated column, ship a repeatable code migration with a deterministic backfill and preservation test. Expose typed operations such as “add single-choice field” in the UI.
+
+The following logical schema and example records describe the proposed M1 storage.
+
+| Table                | Keys and columns                                                                                                                                                                     | Example                                                         |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| `field_definition`   | Primary key `field_id`, normalized unique `name_key`, display `label` and `kind`.                                                                                                    | `F12` · `interview status` · “Interview status” · single choice |
+| `field_option`       | Primary key `(field_id, option_id)`, display `label`, `position`, foreign key to the definition.                                                                                     | `F12` · `O3` · “Recorded” · third option                        |
+| `person_field_value` | Primary key `(pid, field_id)`, foreign keys to person and definition, typed scalar or choice reference. Add an index on `(field_id, pid)` to list everyone with a value for a field. | `P0042` · `F12` · option `O3`                                   |
+
+For example, selecting “Recorded” would save option `O3` for this person. Resolve it against `F12` using a composite foreign key so an option from a different field cannot be assigned. Clearing the selection would delete the value row, leaving both the definition and its options available. The primary key supports loading a person’s fields. The reverse index supports catalog usage counts and field-specific filters. Wrap each accepted edit and its before-state in the existing history transaction.
+
+### Field-management extensions after M1
+
+1. Add group, description, display unit, display order and surface preferences. Keep each option ID stable when an editor changes its label so earlier selections retain their meaning. Support local display labels for each language.
+2. Add a catalog editor showing type, count of populated records and example rendering. Permit rename/reorder without touching values. Archive a definition to remove it from entry forms while retaining existing records and evidence.
+3. Offer a type-change preview listing convertible values and PIDs needing a decision. Bind the confirmed conversion to the definition version and data revision. Apply the definition, values and history entry in one transaction. On “007” to number, show the loss of leading zeros before conversion.
+4. Add validated multi-choice, person/place references, quantities with units and repeatable groups when their editors, filters, formatter and transfer behavior can ship together. Resolve reference fields by stable ID across merges. Render a visible missing-target state for legacy data.
+
+### Proposed history, transfer and privacy behavior
+
+| Operation              | Required behavior                                                                                                                                                                                                                                                                                                |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Person edit and delete | Changing a built-in value preserves unrelated custom values. Removing a person clears their values. History restores the complete before-state.                                                                                                                                                                  |
+| Merge                  | Keep one copy of equal values. Move a value recorded only on the removed person. Surface disagreements with both values and field label before discarding either.                                                                                                                                                |
+| Replace family         | Clear the outgoing family's catalog and values even when incoming PIDs match. Restore both on undo.                                                                                                                                                                                                              |
+| CSV/XLSX add/update    | Preserve definitions and custom values for all people, including those whose core fields change.                                                                                                                                                                                                                 |
+| Backup and restore     | Include definitions, values and history in complete SQLite backups. A historical state from before custom fields restores an empty catalog. Support restoring an older supported backup into a temporary workspace and migrating it.                                                                             |
+| Interchange            | Current workbook, CSV and GEDCOM transfer paths carry defined subsets of built-in data. Tell the user that custom definitions and values require a complete backup. For a future portable catalog, map by stable field ID and type, preview name/type collisions, and report skipped fields before confirmation. |
+
+Future sharing and redacted exports need an explicit audience. Offer a private research field setting and treat unknown living status conservatively in share previews. Apply the same policy to custom values, free text, precise places, thumbnails, photo tags, search results, counts and exported bytes. Inspect the actual output for omitted values. A complete backup is a private workspace copy containing retained history.
+
+### Acceptance cases by milestone
+
+- **M1 field entry.** Create “Archive box” once. Record `0017` on one profile and a different code on a second, clear the second, and reopen both. Record zero, “No” and a partial date in separate definitions. Reject a date such as `1910-02-30` and a choice outside its list without changing the prior value.
+- **Events and claim-level evidence.** In synthetic data, put two people named Ravi in different households. Record “before 1941” for a migration, two competing birth claims and a source for each. Changing the preferred claim must preserve the other claim, its evidence and its exact wording.
+- **Typed relationship release.** Give a child two adoptive parents and one known birth parent. The family view labels every link. The biological ancestry view follows the birth link. Redirecting or deleting a related PID updates the affected links, evidence and history together.
+- **M1 recovery.** Rehearse merge, deletion, add/update, replacement, undo and backup restore on a family with custom values. Compare values and definition IDs after recovery. Record the exact format coverage beside each export action before adding a portable field mapping.
+
+## Photographs, profiles and exploration
+
+Design each view around a question. A tree node helps identify a relative, the profile explains their life, and the research view shows the evidence. Follow the same PID between them so a person with a common name stays identifiable.
+
+### Current attachment support and the proposed M1 profile
+
+The existing attachment service accepts JPEG, PNG, WebP, PDF, UTF-8 text and DOCX up to 10 MB per file. An attachment belongs to a person and carries a filename, caption, media type, size and upload time. SQLite stores original bytes once by content hash. A source can point to an existing attachment, so a scanned page can serve as evidence for more than one claim. Original files and captions travel in complete backups.
+
+The current profile shows initials and one attachment grid. For M1, separate photos from documents, open photos at reading size and let the editor choose a primary portrait. Store the reference in SQLite so the same portrait appears after a backup restore or a change of browser. Accept only an image attached to this person. Removing that attachment should clear its portrait reference within the same history transaction and return the header to initials. Keep the filename, caption, download and remove actions accessible even when a preview fails. When merging two profiles that both have portraits, keep both photos and let the editor choose the surviving portrait in the preview. Undo should restore both references to their original owners. Reject a removed attachment, a different person's attachment or a document as a portrait. Treat upload time as catalog metadata. A newly uploaded image may depict an event a century ago.
+
+### Photo collection extensions after M1
+
+| Increment           | User action                                                                                                                       | Storage and display contract                                                                                                                                                                                      |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Portrait framing    | Position the crop of the recorded portrait and change it later.                                                                   | Extend the portrait record with normalized crop bounds. Apply the crop only to the portrait. Retain the original, and keep the complete group picture visible in the gallery.                                     |
+| Photo description   | Add a title, caption, accessible description, photographer, approximate date taken, place, source/credit and usage note.          | Preserve the stated precision. Keep capture date, scan date and upload time separate. Build the chronology from capture date and offer an “Undated” group.                                                        |
+| Shared photograph   | Link an existing wedding photo to participants, an event and an album. Identify a person with an optional rectangle on the image. | Give the photo a stable ID and each tag its own link. Include identified, unidentified and disputed subjects. Store normalized coordinates against the upright image. Show all confirmed subjects in a text list. |
+| Collection browsing | Filter by person, event, decade, place, album or missing descriptions. Open one result and move through the current results.      | Keep list position and filters on return. Use thumbnails in the grid, a bounded preview in the viewer, and an explicit original download. Store decoder/orientation and size with each rebuildable derivative.    |
+| Family copies       | Choose an audience, inspect the included people and metadata, and download selected copies.                                       | Generate copies from the original, apply the audience policy to people and their tags, remove embedded location metadata for restricted copies, and preserve full originals in private backups.                   |
+
+One image can have many uses. Removing it from an album removes that membership. Removing one person's tag removes the tag and that person's portrait reference if necessary. Show remaining uses before removing the entire photo. Keep original bytes reachable for existing attachments and retained history. Evaluate reclamation against those references on a temporary database. Hash matches can reuse file bytes while separate family members retain their own captions and contexts.
+
+### Proposed display by reader question
+
+| Question                                        | Primary surface                             | Detail shown there                                                                                                                                                                                             |
+| ----------------------------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| “Am I looking at the right person?”             | Tree card and search result                 | Preferred name, distinguishing dates or place where known, and a focused or selected state. Use initials at small sizes. Inspect to see PID, parents and partners.                                             |
+| “Who raised them, and who were their partners?” | Profile family section and Studio inspector | Group named relatives by role and kind. Show partnership dates and status when recorded. Link each relative to their own profile and identify missing connections precisely.                                   |
+| “What do we know about their life?”             | Profile overview and timeline               | Portrait, names, summary facts, dated events and life periods. An explicit section opens extended/custom fields, notes or stories. Evidence actions sit beside the claims they support.                        |
+| “Which families moved between these towns?”     | Heritage timeline and places                | Provide both locality list and map. Cluster overlapping pins, show precision and list unlocated events. Match a selected date range to the visible people or events.                                           |
+| “Which records need research?”                  | People grid and Quality                     | Filter missing values separately from explicit “No” or unknown status. Let the researcher choose columns, including custom fields and source counts. Open a result and return to the same sort and position.   |
+| “Where does that date come from?”               | Claim details and source library            | Show the recorded value, source, locator and attached page. Surface disagreements and allow a short rationale for the preferred claim.                                                                         |
+| “How are these people related?”                 | Relate, path overlay and plain-text path    | State the direction of the relationship, list each hop and label relationship type. Preserve both selected PIDs across tree, grid and path views.                                                              |
+| “What can I take to a reunion?”                 | Print and export preview                    | Fit a short branch onto one page or tile a larger chart. Include root, orientation, scale, page numbers and continuation references. Preview hidden fields and private relatives as they will appear on paper. |
+
+The current Studio already includes graph, descendant tree, pedigree, grid, fan, sunburst and component views. Heritage has a birth timeline, a locally rendered map with manually entered coordinates and an upcoming birthdays list. Extend each from its existing route. For M1, add section links and group core and custom fields, family, photos and evidence on the person profile. For M2, add event and date-precision controls. Expand the catalog and audience controls in their respective later releases.
+
+### Keep large and unusual families readable
+
+- Let a pedigree show the same ancestor in two lineage slots. Each occurrence points to the same PID and can reveal the other path. Show unique people and lineage slots as different counts. Where an imported cycle exists, stop that path with a link to the Quality finding.
+- Draw partnerships as distinct unions where known. Keep children with their recorded parents and allow one known parent. Label adoptive, step and guardian edges directly or in a nearby legend using line pattern as well as color. Offer a relationship filter and state which relationship kinds feed kinship calculations.
+- In a large graph, start at the selected person or connected family with a bounded neighborhood. Show the number of omitted relatives and a button to expand each frontier. Preserve focus when depth or density changes. Use the grid to find a person outside the visible neighborhood.
+- At low zoom, show structure and selected names. At reading zoom, reveal dates and one distinguishing field. Put sources, full text and multi-valued custom fields in the inspector or profile. Use the existing theme tokens and reserve saturated color for selection and the active encoding.
+- On narrow screens, stack profile sections and place inspectable details below the chart or in a dismissible sheet. Keep profile actions, captions and photo viewer controls available with long names, right-to-left text and multi-line translations.
+- A link for “Ravi's descendants” should restore view, root and active filters on this database. Use Studio URL helpers for navigation. Keep local density and theme preferences in browser storage. Pressing Back after inspection should return the person to the prior task.
+
+### Proposed accessibility and release checks
+
+1. Follow a synthetic family using only the keyboard. Search a name, enter their profile, read custom values, open a photo, dismiss it with Escape and return to the initiating control. Offer an ordered list or table for chart data, a text path for kinship, and a locality list for map pins. Keep common actions usable without hover, dragging or a second click on the same item.
+2. Compare the same profile at wide and narrow widths, 200% zoom, dark and light themes, and with reduced motion. A long single-part name, a multiline caption and 30 populated custom fields must remain readable. Allow horizontal movement inside a deliberately wide table or chart while keeping page actions in view.
+3. Create two portraits using the same original group photo, then change one crop, remove one link, merge a duplicate and restore from history. Verify original bytes by hash, surviving links by ID and portrait framing by screenshot. Deleting a linked document must leave its reusable source and other citations intelligible.
+4. Test a shared ancestor, a second partnership, a disconnected branch and an unknown parent together. Compare relatives and counts across the graph, pedigree, inspector, accessible list and print output. A short or disconnected path should have an understandable empty result.
+5. Inspect a printed multi-page branch and a restricted family copy. Check captions, page breaks, edge continuation, private people, embedded photo metadata, filename and exported text. Exercise the empty, loading, failed-preview and retry states against local fixtures.
+
+## Engineering and preservation
+
+### Module boundaries and first refactors
+
+| Area         | Existing owner                                    | Work and completion check                                                                                                                                                                                                 |
+| ------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Persistence  | `server/src/db/`                                  | Append versioned migrations for new tables and constraints. Keep old migrations frozen. Test opening a v1/v2 database and running migration twice.                                                                        |
+| Domain rules | `server/src/services/`                            | Keep parent-cycle checks, merge choices, date interpretation and patch planning callable independently of HTTP. One transaction covers each change and its undo entry.                                                    |
+| Transport    | `server/src/routes/`, `shared/types.ts`           | Keep feature routes narrow, validate write payloads at the boundary and return typed contracts with stable IDs. Put row mapping and SQL in the DB module. Retain existing endpoint shapes while clients migrate.          |
+| Workspace UI | `web/src/pages/`, `web/src/components/`           | Extract the Studio landing, grid and root picker where they have independent state. Split routes at load time. Keep filter/focus/depth state that belongs in shareable links separate from device display preferences.    |
+| Rendering    | `web/src/canvas/`, `web/src/viz/`                 | Feed pure graph projections into layout, then render. A view model can repeat a chart occurrence of a historical person while retaining one person PID. Test both occurrence IDs and navigation to the canonical profile. |
+| Exchange     | `server/src/excel/`, `server/src/db/transfers.ts` | Give each adapter an explicit coverage map. Preserve headers and raw workbook rows. Keep replace and add/update previews revision-bound.                                                                                  |
+| Verification | `server/tests/`, `web/tests/`, `e2e/`             | Exercise the API as mounted, pure view projections, and the browser on a harness-owned family. Reproduce data-loss regressions with small fixtures.                                                                       |
+
+Keep the implementation a single deployable application. Each vertical change should include the record contract, persistence, write path, UI, failure case and documentation that describes the behavior. Split the remaining Studio controller by user task once its focus, view-switch, inspector and keyboard behavior are covered. Share reusable date precision logic and field presentation where the same fact is read in profiles, timelines and exports. A CSS component owns its responsive layout, theme tokens, print behavior and interaction states.
+
+For a new life event, for example, the route validates participant IDs and date precision, the service checks ordering and applies one history-wrapped write, the DB stores the event and participants, and the profile and timeline query the resulting projection. Invalidate both genealogy caches after writes and the affected React Query keys after success. A failed transaction must leave the stored archive and history intact. The current revision token includes SQLite’s total change count. A rolled-back write can still invalidate a preview. Re-preview against the committed state and verify that the retry applies once.
+
+### Identity and evolution
+
+Use stable IDs for people, fields, options, events, relationship records, media references and sources. Store mutable labels alongside stable references. Keep the verbatim input and its interpretation separately when parsing older place or date text. New domain entities may expand a profile without making those properties mandatory on every graph node. Request page-specific projections. Bulk-query displayed badges or thumbnails together when adding them to a directory.
+
+Before a migration, take a complete backup on a copy of a representative older database. Apply all pending migrations under the existing write lock. Validate foreign keys and reject a database from a newer app. On a failed migration roll back both the schema and version marker. Review bounded whole-family snapshots whenever introducing a table. Document how each older snapshot version reconstructs fields that did not exist at the time. Restore a backup into an owned temporary file, upgrade the restored copy and verify the original backup bytes remain intact.
+
+### Transfers and deletion
+
+| Operation                    | Acceptance contract for new records                                                                                                                                                                                                                                                                                                                                    |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Spreadsheet or GEDCOM export | State supported columns, dates, relationships and extensions per adapter. Surface omitted categories before download. Exact template round trips keep non-Data sheets, VBA and formula templates.                                                                                                                                                                      |
+| Replacement                  | Preview omissions and the scope of removal. Confirm against the same file, mode and revision, then atomically replace the old family and record undo. A failure midway preserves the original.                                                                                                                                                                         |
+| Add/update                   | Match only by exact PID in CSV/XLSX. Apply nonblank supported values, preserve local-only facts, media and partner records. Offer explicit clearing or partner updates only through separately reviewed operations that name the affected records. For cross-file GEDCOM matching, require a reviewed mapping between file IDs and local PIDs before applying changes. |
+| Merge                        | Show conflicting scalar claims. Move source-only values and references, retain the chosen value, and let the whole operation be undone. Future multiple-valued claims retain provenance.                                                                                                                                                                               |
+| Person or file removal       | Preview affected relationships and citations when introducing new link types. Keep recoverable bytes while any retained snapshot references them. Validate restore and dangling-reference behavior.                                                                                                                                                                    |
+| Whole-family backup          | Preserve definitions, values, media bytes, evidence, original workbook template and history. Document separately which display settings live on the device.                                                                                                                                                                                                            |
+
+### Measuring scale
+
+Use seeded synthetic families of 100, 2,000 and 10,000 people. Include a single-parent line, a wide sibling group, repeated ancestors, multiple disconnected families, long Unicode names and many photos on one profile. Record machine, Node/browser versions, fixture seed, route, result count, cold versus warm cache and five repeat timings. Keep median and slowest results alongside the build asset sizes. These are proposed release budgets until measured.
+
+- On the 2,000-person fixture, aim for a usable cold directory in 2 seconds on the documented reference laptop and a warm text-filter response within 150 ms. Paginate or virtualize long lists and expose the total.
+- On a 10,000-person archive, open a focused three-generation chart in 2 seconds and label any depth or node limits. Benchmark graph assembly, layout and browser paint separately before choosing database indexes or a worker.
+- On a media-heavy profile, load gallery thumbnails as they enter view. Fetch full-resolution bytes when opening the viewer. Measure network bytes, time to first visible image and peak memory before changing blob storage.
+- Compare database size, write latency and restore time with 25 retained snapshots before enlarging History. If snapshots become the bottleneck, evaluate incremental history on a recoverable copy against the same undo contract.
+
+## Workspace design
+
+### Home, search and navigation
+
+An empty archive has two primary entry points, **Add the first person** and **Preview an import**. Both should work from the home screen on a phone. For a populated archive, let the historian resume a person or branch, find a relative, or open a different view. Show counts with their meanings. A connected component is a group linked by the recorded relationships. A branch label is assigned by the family. The two may differ.
+
+Retain the existing deep links and keyboard shortcuts while grouping navigation by task. **People** finds and edits records. **Studio** explores relationships. **Heritage** connects events, places and media. **Quality**, **History** and **Import / Export** support archive maintenance. Link back from a task to the person or selection that opened it. Keep recent-person names consistent with the currently open family after restore or replacement.
+
+Search suggestions should show display name and a useful distinction such as date, place, parent or PID. Match supported aliases and alternate scripts once names are repeatable. A user can open a result with Enter and return to the results with Back. A search for an absent person offers a deliberate path to quick entry, carrying the typed name into a draft.
+
+### Profile composition
+
+On a wide screen, use the main column for the selected section and a smaller column for immediate relationships. On a narrow screen, keep the identity header, edit action and section navigation first, then show the selected details as a single column. Put content in this order:
+
+| Area     | Visible at rest                                                                                             | Deliberate action                                                             |
+| -------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Identity | Portrait or initials, preferred name, distinguishing dates with precision, living status when recorded, PID | Edit identity, open the focused tree, inspect other names                     |
+| Facts    | Short list of recorded built-in and pinned family fields                                                    | Show all groups, add a missing fact, inspect evidence or change a value       |
+| Family   | Parents, partners and children grouped by role. Show relationship kind when available                       | Open relative, see full sibling/partner groups or follow a path               |
+| Life     | Ordered events with date expression, place and cited source count                                           | Expand an event, inspect a conflicting account or add a memory                |
+| Media    | Selected portrait and a few recent or pinned photographs, with a count                                      | Browse the gallery, open a photograph at reading size or download an original |
+| Evidence | A source beside the fact it supports, with a locator if present                                             | Open the cited page or review every claim using the same source               |
+
+In reading mode omit empty optional groups and give one **Add information** action. In edit mode expose unset fields, labels, formats and validation beside their inputs. Keep a stored zero or “No” visible. For a fact with two claims, show the preferred value with a link such as **2 accounts**. The evidence panel keeps each claim's exact text and citations together. A normal profile read should work without loading the full family graph or original-resolution photos.
+
+### Choosing what a chart displays
+
+1. **Context.** Open a focused chart with the root's name, relationship direction, depth and active filters visible. “Show more ancestors” should tell the reader which generation it expands. Re-centering and Back should preserve a way to return to the former root.
+2. **Density.** In compact mode, render names and clear edges. At normal density, add dates or place. A detail panel carries the portrait, custom values, sources and navigation. For each encoding, include a named legend and a text or line-style cue.
+3. **Choice of surface.** Pedigree answers “who came before?”, descendants answers “who follows?”, and Relate answers “through whom?”. A fan or sunburst summarizes distribution and links to the corresponding list. A printable chart uses the selected branch, depth, field choices and page boundaries.
+4. **Large results.** Start the People grid with name, PID, date, branch and status. A column chooser adds optional built-in and family fields. Use typed filters and sort numbers numerically. Put missing values last in either direction. Store view preferences separately from family records. Restore focus and scroll position after returning from a profile.
+5. **Edge conditions.** Test page load, empty archive, empty filtered results, partial data, failed request, deleted person, unavailable image and stale edit. Offer a recovery action specific to each state. Preserve unsaved form input after a validation failure.
+
+### Visual and interaction checks
+
+Use a shared type scale for titles, names, dates, metadata and form labels. Keep chart and record surfaces legible in both existing themes. Reserve strong emphasis for the selected person, the next action and problems that need attention. Locally served assets and the family's photos keep the experience usable offline. Use icon-and-text actions for unfamiliar operations. A portrait thumbnail should have a meaningful accessible name wherever it opens another action.
+
+Test the identity → facts → photo → return journey using a keyboard and visible focus. Reflow profile text and actions at 320 CSS pixels. A two-dimensional map or pedigree can have its own scroll region with a list alternative. Test touch, reduced motion and long names at increased zoom. These checks apply to the proposed screens and can be measured independently of a full accessibility audit. [W3C keyboard guidance](https://www.w3.org/WAI/WCAG22/Understanding/keyboard.html) · [W3C reflow guidance](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)
+
+## Delivery sequence and acceptance
+
+**Planning baseline, 27 November 2026.** The following milestones are proposed. Treat each row as a deliverable with an observable result. Dependencies describe the data or behavior an increment needs. A screen or schema draft alone does not complete a milestone.
+
+| Milestone                                 | Deliverable and dependencies                                                                                                                                                                                                                          | Evidence for acceptance                                                                                                                                                                                                                   |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M1. Profiles, custom facts and portraits  | Start from today's person, attachment, citation and history services. Deliver the profile reading layout, a family-wide typed field catalog and an explicit saved portrait. Use three independently reviewable changes detailed below.                | Add the first person via Home. Record a custom value, select a photo, follow a family link, reload and verify the original record. Migrate, merge, replace, undo and restore on synthetic data.                                           |
+| M2. Names, life events and evidence       | Build on M1 profile sections. Deliver repeatable names, dated death and residence records first. Add existing partnership dates to the timeline. Extend claim citations to events and place interpretations, then occupations, education and stories. | Search by a former name. Show a year-only death, an undated move and a shared event without invented dates or duplicate family-timeline entries. Retain both cited alternatives after switching the preferred fact.                       |
+| M3. Relationships and research            | Use M2 claim identity. Support typed parent/guardian links and partnership history while maintaining the workbook's primary pointers. Add a source library, research questions, and reviewable duplicate suggestions.                                 | A synthetic blended family renders both birth and adoptive links. Verify biological kinship and broader household display separately. No merge occurs until a specific pair and its conflicts are reviewed.                               |
+| M4. Media collection                      | Build on M1 portrait references and M2 event IDs. Deliver a family gallery, albums, captions, crops, date and place, multi-person tags and rights notes.                                                                                              | Link one scan to two people and an event, crop one portrait and remove one album membership. Remaining uses and original bytes survive, including after backup/restore.                                                                   |
+| M5. Exploration and print                 | Apply M1–M4 projections to profiles, grid and focused views. Deliver selectable field columns, bounded chart expansion, accessible alternatives, locality filters, and vector or paginated chart output after measurement.                            | Record timings on seeded families, open a deep link, expand a repeated ancestor and return to the same person in the grid. Compare a tiled chart's printed page joins with the preview.                                                   |
+| M6. Recovery, exchange and private copies | Extend the existing preview/revision mechanism to restore diffs and explicit import mapping. Introduce selective restore once unrelated later edits can be preserved. Preview audience-filtered exports with visible coverage and omissions.          | Reject a stale preview. Restore one person's change without altering a later edit to another person. Round-trip the supported interchange subset and inspect restricted output bytes for excluded facts, tags, coordinates and filenames. |
+
+Scale and keyboard checks begin with the first affected surface. A full gallery can proceed while relationship modeling is underway once its dependencies exist. Shared hosting, live multi-editor synchronization and public trees require a separately scoped access model. The planned private-copy export is usable without hosting.
+
+### First implementation handoff
+
+| Change                            | Files and interfaces to inspect                                                                                                                                         | Definition of done                                                                                                                                                                                                                                                                                                 |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| M1a. Entry and profile navigation | `web/src/pages/StudioHub.tsx`, `web/src/components/StudioShell.tsx`, `web/src/pages/PersonPage.tsx`, `web/src/lib/links.ts`, `e2e/features.spec.ts`                     | On an empty and populated archive, **Add person** opens a usable form and Cancel returns to the starting context. In particular exercise the `/?new=1` route when the Studio consumes the query flag. The profile exposes core facts, relatives, media and evidence, with stable focus on narrow and wide layouts. |
+| M1b. A field and its value        | `server/src/db/migrations.ts`, `server/src/db/history.ts`, `server/src/services/merge.ts`, `server/src/routes/`, `shared/types.ts`, `web/src/lib/api.ts`, profile panel | Create “Register entry” once, store `0017` as text on one person and a different value on another. Cover each field kind, conflict, stale edit, delete, restore and both import modes. New definitions neither rewrite core person rows nor alter workbook headers.                                                |
+| M1c. Portrait and photo viewer    | `server/src/db/features.ts`, attachment routes, backup/undo and merge paths, `web/src/components/AttachmentsPanel.tsx`, profile header                                  | Choose one of two photos as portrait. Reopen on another browser against the restored test database and see the same portrait. Removing the chosen attachment restores initials. Documents never become automatic portraits. View, caption, download, keyboard close and focus return are covered.                  |
+
+Begin with M1a to exercise the daily entry points against current data before introducing schema changes. M1b and M1c can use separate forward migrations. Allocate their version numbers against the latest checkout, and test the upgrade path from the last released version. For an existing release, inspect the actual installed schema and fixture evidence before using a planned API name or example payload.
+
+### Decisions for later increments
+
+| Decision                             | Evidence to collect                                                                                                              | Working default                                                                                                                                                                                                                                                                                     |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Field indexing and physical DDL      | Compare representative typed filters at 2,000 and 10,000 people and inspect the query plan.                                      | Use metadata and indexed values. Promote a field with a checked-in migration when the cost is demonstrated.                                                                                                                                                                                         |
+| Conflicting and uncertain genealogy  | Review examples of oral accounts, transcription errors and approximate dates with the archive maintainer.                        | Retain verbatim source text and citations with each claim. A person may have multiple claims and one explicitly preferred display.                                                                                                                                                                  |
+| Portable catalog or GEDCOM extension | Make small files with aliases, partial dates, typed links and local-only media. Compare what each supported reader reconstructs. | Preserve the documented subset, warn about omissions, and use complete SQLite backups for full fidelity. Consult the format's definitions when mapping new date, relationship or source structures. [FamilySearch GEDCOM specification](https://gedcom.io/specifications/FamilySearchGEDCOMv7.html) |
+| Larger photo collections             | Measure upload size, gallery bytes and snapshot growth using private, synthetic media fixtures.                                  | Retain local originals, deduplicate immutable bytes and generate rebuildable thumbnails.                                                                                                                                                                                                            |
+| Per-person restore                   | Compute a dry-run diff including incoming references, shared events, citations and values edited after the selected checkpoint.  | Keep whole-family restore available. Block an ambiguous selective restore and list the conflicting records.                                                                                                                                                                                         |
+
+### Release evidence
+
+Run `pnpm check` for implementation changes and `pnpm test:e2e` for the relevant browser journeys in the harness-owned workspace. For persistence, cover fresh, older, current and newer-than-supported databases, failed migration rollback, undo across formats, complete backup and restore, and both import modes. Use a synthetic interrupted write to check atomicity. For workbook-sensitive changes, run `pnpm roundtrip` and record desktop Excel rendering and macro execution separately on a disposable export.
+
+Update the current user guide and API reference only for shipped behavior. Record the commit, Node and browser versions, fixture, test results and outstanding manual checks in the audit. Advance a milestone's status alongside that evidence, then refresh the organized plan, single-file edition and agent brief together.

@@ -86,10 +86,14 @@ data/         Local SQLite database (ignored)
 exports/      Generated workbook exports (ignored)
 ```
 
-Start with [architecture](docs/architecture.md), [development](docs/development.md),
-[import/export](docs/import-export.md), [AGENTS.md](AGENTS.md), and the
-[development roadmap](docs/roadmap.md). The validation
-baseline, observed results, and limitations are recorded in the [audit](docs/audit.md).
+For planned features, start with the [complete product and engineering plan](docs/roadmap.md)
+or its [organized chapters](docs/plan/README.md). Each coding assistant entry point
+contains the same project brief and working agreements.
+[AGENTS.md](AGENTS.md) · [CODEX.md](CODEX.md) · [CLAUDE.md](CLAUDE.md)
+
+For the current implementation, see [architecture](docs/architecture.md),
+[development](docs/development.md), [import/export](docs/import-export.md)
+and [validation evidence](docs/audit.md).
 
 Workbook tests compare every modeled person field, marriages, sheet names, VBA
 bytes, and retained formulas. They do not execute macros or verify Excel rendering.

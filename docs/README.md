@@ -14,10 +14,12 @@ family in SQLite and can exchange records with spreadsheets and genealogy tools.
 
 ## Build or integrate
 
-| Document                        | What it covers                                          |
-| ------------------------------- | ------------------------------------------------------- |
-| [Architecture](architecture.md) | Application structure, data flow, and workbook fidelity |
-| [Development](development.md)   | Contributor setup, checks, and safe test data           |
-| [HTTP API](api.md)              | Local endpoints, payload conventions, and examples      |
-| [Roadmap](roadmap.md)           | Planned work and acceptance criteria                    |
-| [Audit](audit.md)               | Validation evidence and known limitations               |
+| Document                                            | What it covers                                                                  |
+| --------------------------------------------------- | ------------------------------------------------------------------------------- |
+| [Architecture](architecture.md)                     | Application structure, data flow, and workbook fidelity                         |
+| [Development](development.md)                       | Contributor setup, checks, and safe test data                                   |
+| [HTTP API](api.md)                                  | Local endpoints, payload conventions, and examples                              |
+| [Complete product and engineering plan](roadmap.md) | All six chapters in one file                                                    |
+| [Organized plan](plan/README.md)                    | Fields, photos, frontend design, architecture and milestone acceptance by topic |
+| [Agent handoff](../AGENTS.md)                       | Shared planning brief and repository working agreements                         |
+| [Audit](audit.md)                                   | Validation evidence and known limitations                                       |
