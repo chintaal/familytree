@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api.ts";
 import { MutationError, QueryError } from "../components/QueryState.tsx";
@@ -6,9 +7,18 @@ export function HistoryPage() {
   const qc = useQueryClient();
   const query = useQuery({ queryKey: ["history"], queryFn: api.history });
   const backups = useQuery({ queryKey: ["backups"], queryFn: api.backups });
+  const inspect = useMutation({ mutationFn: api.previewRestore });
+  const previewHeading = useRef<HTMLHeadingElement>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (inspect.data) previewHeading.current?.focus();
+  }, [inspect.data]);
   const restore = useMutation({
     mutationFn: api.restore,
-    onSuccess: () => qc.invalidateQueries(),
+    onSuccess: () => {
+      inspect.reset();
+      return qc.invalidateQueries();
+    },
   });
   const backup = useMutation({
     mutationFn: api.backup,
@@ -25,14 +35,125 @@ export function HistoryPage() {
           </button>
         </div>
         <p className="muted">
-          The last 25 changes are retained. Restoring returns the whole family to its state just
-          before that change, including photos and documents. The restore itself is saved, so it can
-          also be undone.
+          Review up to 25 changes. Compare the whole archive or recover one eligible profile edit.
+          Every restore creates a history entry.
         </p>
-        <MutationError error={restore.error} />
+        <MutationError error={restore.error || inspect.error} />
+        {inspect.data && (
+          <div className="section-stack notice" aria-label="Restore preview">
+            <h3 ref={previewHeading} tabIndex={-1}>
+              Review change #{inspect.data.id}
+            </h3>
+            <p>
+              Restoring the family replaces later changes. The table compares the current archive
+              with its state before this change.
+            </p>
+            {inspect.data.tables.length ? (
+              <table>
+                <thead>
+                  <tr>
+                    <th>Records</th>
+                    <th>Add</th>
+                    <th>Remove</th>
+                    <th>Change</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {inspect.data.tables.map((row) => (
+                    <tr key={row.table}>
+                      <th scope="row">{row.table.replaceAll("_", " ")}</th>
+                      <td>{row.add}</td>
+                      <td>{row.remove}</td>
+                      <td>{row.change}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <p>The family already matches this state.</p>
+            )}
+            {inspect.data.people.length > 0 && (
+              <details>
+                <summary>Affected people (up to 25 shown)</summary>
+                <ul>
+                  {inspect.data.people.map((person) => (
+                    <li key={person.pid}>
+                      <strong>
+                        {person.action} {person.name} · {person.pid}
+                      </strong>
+                      {person.fields.length > 0 && (
+                        <ul>
+                          {person.fields.map((field) => (
+                            <li key={field.label}>
+                              {field.label}: {field.current} → {field.restored}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+            <button
+              className="btn"
+              disabled={restore.isPending || !inspect.data.tables.length}
+              onClick={() =>
+                restore.mutate({
+                  id: inspect.data!.id,
+                  token: inspect.data!.token,
+                  scope: "family",
+                })
+              }
+            >
+              Restore entire family
+            </button>
+            {inspect.data.personUndo ? (
+              <>
+                <h3>Recover only {inspect.data.personUndo.pid}</h3>
+                <ul>
+                  {inspect.data.personUndo.fields.map((field) => (
+                    <li key={field.label}>
+                      {field.label}: {field.current} → {field.previous}
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  className="btn btn-primary"
+                  disabled={restore.isPending}
+                  onClick={() =>
+                    restore.mutate({
+                      id: inspect.data!.id,
+                      token: inspect.data!.token,
+                      scope: "person",
+                    })
+                  }
+                >
+                  Restore just this profile edit
+                </button>
+              </>
+            ) : (
+              <p>Individual recovery unavailable. {inspect.data.personReason}</p>
+            )}
+            <button
+              className="btn btn-sm"
+              disabled={restore.isPending}
+              onClick={() => {
+                inspect.reset();
+                restore.reset();
+                trigger.current?.focus();
+              }}
+            >
+              Cancel review
+            </button>
+          </div>
+        )}
         {restore.isSuccess && (
           <p className="notice" role="status">
-            Family state restored. All views have been refreshed.
+            {restore.variables?.scope === "person"
+              ? "Profile edit restored."
+              : "Family state restored."}{" "}
+            All views have been refreshed.
           </p>
         )}
         {query.isError ? (
@@ -51,17 +172,14 @@ export function HistoryPage() {
                 </div>
                 <button
                   className="btn btn-sm"
-                  disabled={restore.isPending}
-                  onClick={() => {
-                    if (
-                      confirm(
-                        `Restore the entire family to just before “${entry.summary}”? Later edits will be replaced. This restore can be undone.`,
-                      )
-                    )
-                      restore.mutate(entry.id);
+                  disabled={restore.isPending || inspect.isPending}
+                  onClick={(e) => {
+                    trigger.current = e.currentTarget;
+                    restore.reset();
+                    inspect.mutate(entry.id);
                   }}
                 >
-                  Restore before
+                  Review restore
                 </button>
               </li>
             ))}

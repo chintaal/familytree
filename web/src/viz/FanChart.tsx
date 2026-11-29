@@ -59,7 +59,7 @@ interface Props {
 export function FanChart({ root, colorBy, personIndex, onFocus, onSelect }: Props) {
   const [maxGen, setMaxGen] = useState(MAX_GEN_DEFAULT);
   const segs = useMemo(() => buildSegments(root, maxGen), [root, maxGen]);
-  const outerRadius = (maxGen + 1) * RING_WIDTH;
+  const outerRadius = Math.max(RING_WIDTH, ...segs.map((s) => s.outerR));
   const size = outerRadius * 2 + 60;
 
   const arcGen = useMemo(
@@ -92,6 +92,7 @@ export function FanChart({ root, colorBy, personIndex, onFocus, onSelect }: Prop
         <span style={{ fontSize: 12, color: "var(--color-muted)" }}>Generations</span>
         <input
           type="range"
+          aria-label="Fan generations"
           className="view-range"
           min={2}
           max={8}
@@ -103,10 +104,13 @@ export function FanChart({ root, colorBy, personIndex, onFocus, onSelect }: Prop
         <span style={{ fontSize: 12, fontWeight: 700 }}>{maxGen}</span>
       </div>
       <svg
+        data-family-chart="true"
+        role="group"
+        aria-label="Ancestor fan"
         viewBox={`${-size / 2} ${-size / 2} ${size} ${size}`}
         width="100%"
         height="100%"
-        style={{ display: "block", minHeight: 480 }}
+        style={{ display: "block" }}
       >
         <g>
           {segs.map((s) => {
@@ -130,6 +134,15 @@ export function FanChart({ root, colorBy, personIndex, onFocus, onSelect }: Prop
             return (
               <g key={`${s.pid}-${s.generation}-${s.startAngle}`}>
                 <path
+                  tabIndex={0}
+                  role="button"
+                  aria-label={s.name + ", generation " + s.generation}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onSelect?.(s.pid);
+                    }
+                  }}
                   d={arcGen(s) ?? undefined}
                   fill={fill}
                   stroke="var(--color-bg)"

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import type { PersonView } from "../shared/types.ts";
 let parent: PersonView, child: PersonView, duplicate: PersonView;
 const errors: string[] = [];
@@ -51,7 +52,7 @@ test("profile editing validates links, attachment bytes preview and captions per
     name: "portrait.png",
     mimeType: "image/png",
     buffer: Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a30sAAAAASUVORK5CYII=",
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWNgaGAAAAEEAIEl6+oTAAAAAElFTkSuQmCC",
       "base64",
     ),
   });
@@ -66,6 +67,33 @@ test("profile editing validates links, attachment bytes preview and captions per
   await expect(page.getByRole("img", { name: "Caption updated" })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("img", { name: "Caption updated" })).toBeVisible();
+  await page.getByRole("button", { name: "Use as portrait" }).click();
+  await expect(page.getByRole("button", { name: "Clear portrait" })).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.getByRole("link", { name: "Descendant tree", exact: true }).click();
+  const image = page.locator(".rf-card__portrait");
+  await expect(image).toHaveJSProperty("naturalWidth", 1);
+  await page.locator(".studio-toolbar summary").filter({ hasText: "Export" }).click();
+  const exporting = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download SVG" }).click();
+  const svg = await exporting;
+  expect(await readFile((await svg.path())!, "utf8")).toContain("data:image/png;base64,");
+  await page.locator(".studio-toolbar").getByRole("button", { name: "Chart settings" }).click();
+  const settings = page.getByRole("dialog", { name: "Chart settings" });
+  await expect(settings).toBeInViewport({ ratio: 1 });
+  await settings.getByRole("switch", { name: "Show portraits" }).click();
+  await settings.getByRole("button", { name: "Layout", exact: true }).click();
+  await expect(settings.getByText("Tree depth")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(image).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator(".rf-card__name").first()).toBeVisible();
+  await expect(image).toHaveCount(0);
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Chart settings" }).click();
+  await settings.getByRole("button", { name: "Restore chart defaults" }).click();
+  await settings.getByRole("button", { name: "Done" }).click();
+  await expect(image).toHaveJSProperty("naturalWidth", 1);
 });
 
 test("merge preview and history restoration are reviewable in the UI", async ({ page }) => {
@@ -77,8 +105,8 @@ test("merge preview and history restoration are reviewable in the UI", async ({ 
   await expect(page).toHaveURL(new RegExp(`/person/${child.pid}$`));
   await expect(page.getByText("Duplicate source note", { exact: true })).toBeVisible();
   await page.goto("/history");
-  page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "Restore before", exact: true }).first().click();
+  await page.getByRole("button", { name: "Review restore", exact: true }).first().click();
+  await page.getByRole("button", { name: "Restore entire family" }).click();
   await expect(page.getByRole("status")).toContainText("Family state restored");
   await page.goto(`/person/${duplicate.pid}`);
   await expect(page.getByRole("heading", { name: "Dev Test", exact: true })).toBeVisible();
@@ -86,7 +114,7 @@ test("merge preview and history restoration are reviewable in the UI", async ({ 
 
 test("timeline, manual place map and birthday calendar work", async ({ page }) => {
   await page.goto("/heritage");
-  await expect(page.getByRole("heading", { name: "Birth timeline" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Family timeline" })).toBeVisible();
   await expect(page.getByText("1960-05", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Places", exact: true }).click();
   await page.getByRole("button", { name: /Bengaluru:|Bengaluru 1 people/ }).click();
@@ -106,16 +134,17 @@ test("Studio charts export full images and prepare printable output", async ({ p
   for (const view of ["tree", "pedigree", "fan", "sunburst", "clusters", "graph"]) {
     await test.step(view, async () => {
       await page.goto(`/?view=${view}&focus=${parent.pid}&side=Test`);
-      await expect(page.getByRole("button", { name: "PNG", exact: true })).toBeVisible();
+      await page.locator(".studio-toolbar summary").filter({ hasText: "Export" }).click();
       if (["tree", "pedigree", "graph"].includes(view))
         await expect(page.locator(".react-flow__node").first()).toBeVisible();
       else await expect(page.locator("main svg").last()).toBeVisible();
       const download = page.waitForEvent("download");
-      await page.getByRole("button", { name: "PNG", exact: true }).click();
+      await page.getByRole("button", { name: "Download PNG", exact: true }).click();
       expect((await download).suggestedFilename()).toMatch(/\.png$/);
       await page.evaluate(() => {
         window.print = () => {};
       });
+      await page.locator(".studio-toolbar summary").filter({ hasText: "Export" }).click();
       await page.getByRole("button", { name: "Print / PDF", exact: true }).click();
       await expect(page.locator(".chart-print-output img")).toHaveAttribute(
         "src",

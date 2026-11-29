@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { recoveryRoutes } from "./recovery.ts";
 import { z } from "zod";
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { allPersons, allMarriages, getPerson } from "../db/db.ts";
@@ -18,7 +19,7 @@ import {
 import { createBackup, listBackups, readBackup } from "../db/backups.ts";
 import { databaseRevision } from "../db/revision.ts";
 import { MAX_ATTACHMENT_BYTES } from "../config.ts";
-import { change, history, restoreBefore } from "../services/history.ts";
+import { change, history } from "../services/history.ts";
 import { mergePeople, mergePlan } from "../services/merge.ts";
 import { invalidateIndex } from "../services/genealogy.ts";
 import { invalidateDerived } from "../services/derived.ts";
@@ -37,12 +38,7 @@ function write<T>(summary: string, fn: () => T): T {
 const json = async (c: { req: { json: () => Promise<unknown> } }) => c.req.json().catch(() => null);
 
 features.get("/history", (c) => c.json(history()));
-features.post("/history/:id/restore", async (c) => {
-  const body = z.object({ confirm: z.literal(true) }).parse(await json(c));
-  if (body.confirm) restoreBefore(z.coerce.number().int().positive().parse(c.req.param("id")));
-  invalidate();
-  return c.json({ restored: true });
-});
+features.route("/", recoveryRoutes(invalidate));
 const mergeSecret = randomBytes(32);
 function mergeToken(target: string, source: string) {
   return createHmac("sha256", mergeSecret)

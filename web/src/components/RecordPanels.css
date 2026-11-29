@@ -1,0 +1,21 @@
+.record-editor {
+  display: grid;
+  gap: .85rem;
+  background: var(--color-surface-2);
+  padding: 1rem;
+  border-radius: var(--radius);
+}
+.record-editor .field { min-width: 0; }
+.record-row {
+  display: grid;
+  gap: .5rem;
+  border-top: 1px solid var(--color-border);
+  padding: .85rem 0 .2rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.record-row h3 { font-size: 1rem; font-weight: 650; }
+.record-action { justify-self: start; align-self: flex-start; }
+.record-text { white-space: pre-wrap; }
+.record-row details > summary { cursor: pointer; color: var(--color-primary); }
+.record-row details[open] > summary { margin-bottom: .5rem; }

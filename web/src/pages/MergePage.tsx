@@ -123,7 +123,7 @@ export function MergePage() {
               <tbody>
                 {plan.conflicts.map((c) => (
                   <tr key={c.field}>
-                    <th>{c.field.replace(/([A-Z])/g, " $1")}</th>
+                    <th>{c.label ?? c.field.replace(/([A-Z])/g, " $1")}</th>
                     {(["target", "source"] as const).map((side) => (
                       <td key={side}>
                         <label>

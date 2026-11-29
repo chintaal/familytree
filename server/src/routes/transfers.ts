@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { privateCopies } from "./private-copy.ts";
 import { createHmac, randomBytes } from "node:crypto";
 import { z } from "zod";
 import type { ImportPreview } from "@ft/shared";
@@ -6,7 +7,7 @@ import { MAX_UPLOAD_BYTES } from "../config.ts";
 import { allPersons } from "../db/db.ts";
 import { latestHistoryEntry } from "../db/transfers.ts";
 import { databaseRevision } from "../db/revision.ts";
-import { parseWorkbook } from "../excel/import.ts";
+import { inspectImportColumns, parseWorkbook } from "../excel/import.ts";
 import { parseGedcom } from "../excel/gedcom.ts";
 import { applyImport } from "../excel/dataset.ts";
 import { applyImportUpdates, planImportUpdates } from "../services/import-updates.ts";
@@ -16,6 +17,7 @@ import { invalidateIndex } from "../services/genealogy.ts";
 import { invalidateDerived } from "../services/derived.ts";
 
 export const transfers = new Hono();
+transfers.route("/", privateCopies);
 const secret = randomBytes(32);
 function token(kind: string, filename: string, bytes: Uint8Array | string): string {
   return createHmac("sha256", secret)
@@ -31,6 +33,15 @@ function invalidate() {
   invalidateIndex();
   invalidateDerived();
 }
+
+transfers.post("/import/columns", async (c) => {
+  const form = await c.req.parseBody();
+  const file = form.file;
+  if (!(file instanceof File) || !/\.(csv|xlsx)$/i.test(file.name))
+    return c.json({ error: "Column mapping supports CSV and XLSX add/update only." }, 400);
+  if (file.size > MAX_UPLOAD_BYTES) return c.json({ error: "File exceeds the 25 MB limit" }, 413);
+  return c.json(inspectImportColumns(new Uint8Array(await file.arrayBuffer()), file.name));
+});
 
 transfers.post("/import", async (c) => {
   try {
@@ -53,7 +64,16 @@ transfers.post("/import", async (c) => {
     const mode = z.enum(["replace", "update"]).parse(body.mode ?? "replace");
     if (mode === "update" && !/\.(csv|xlsx)$/i.test(filename))
       return c.json({ error: "Add/update supports CSV and XLSX files only." }, 400);
-    const expected = token(`preview:${mode}`, filename, bytes);
+    const mapping =
+      body.mapping === undefined
+        ? undefined
+        : z
+            .array(z.string().max(50).nullable())
+            .max(300)
+            .parse(JSON.parse(z.string().parse(body.mapping)));
+    if (mapping && mode !== "update")
+      return c.json({ error: "Column mapping supports add/update only." }, 400);
+    const expected = token(`preview:${mode}:${JSON.stringify(mapping ?? null)}`, filename, bytes);
     const preview = body.preview === "true";
     if (!preview && (body.confirm !== "true" || body.token !== expected))
       return c.json(
@@ -69,7 +89,9 @@ transfers.post("/import", async (c) => {
       : parseWorkbook(
           bytes,
           filename,
-          mode === "update" ? { existingPids: new Set(current.map((p) => p.pid)) } : undefined,
+          mode === "update"
+            ? { existingPids: new Set(current.map((p) => p.pid)), mapping }
+            : undefined,
         );
     const plan = mode === "update" ? planImportUpdates(data, current) : null;
     if (preview) {

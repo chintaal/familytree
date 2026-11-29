@@ -32,6 +32,11 @@ async function read(path: string) {
   return r.json();
 }
 
+async function restore(id: number) {
+  const { token } = await read(`/history/${id}/preview`);
+  return call(`/history/${id}/restore`, "POST", { confirm: true, token, scope: "family" });
+}
+
 test("person edits prevent missing refs, self links, invalid dates and ancestry cycles without adding history", async () => {
   const a = await create({ name: "Parent" }),
     b = await create({ name: "Child", fatherPid: a.pid });
@@ -48,13 +53,10 @@ test("person edits prevent missing refs, self links, invalid dates and ancestry 
   assert.equal((await read("/history")).length, before);
   assert.equal(getPerson(a.pid)!.fatherPid, null);
   const history = await read("/history");
-  assert.equal(
-    (await call(`/history/${history[0].id}/restore`, "POST", { confirm: true })).status,
-    200,
-  );
+  assert.equal((await restore(history[0].id)).status, 200);
   assert.equal(getPerson(b.pid), null);
   const restoreEntry = (await read("/history"))[0];
-  await call(`/history/${restoreEntry.id}/restore`, "POST", { confirm: true });
+  await restore(restoreEntry.id);
   assert.equal(getPerson(b.pid)!.fatherPid, a.pid);
 });
 
@@ -119,7 +121,7 @@ test("attachments keep bytes, captions and history through deletion and restorat
   await call(`/persons/${p.pid}`, "DELETE");
   assert.equal((await call(`/attachments/${attachment.id}/file`)).status, 404);
   const entry = (await read("/history"))[0];
-  await call(`/history/${entry.id}/restore`, "POST", { confirm: true });
+  await restore(entry.id);
   assert.equal((await call(`/attachments/${attachment.id}/file`)).status, 200);
   const bad = new FormData();
   bad.set("file", new File(["<script>alert(1)</script>"], "attack.svg"));
@@ -153,7 +155,7 @@ test("merge preview preserves data, merge moves all references and restoring rev
   assert.equal(getPerson(a.pid)!.dob, "1950");
   assert.equal(getPerson(child.pid)!.fatherPid, a.pid);
   const entry = (await read("/history"))[0];
-  await call(`/history/${entry.id}/restore`, "POST", { confirm: true });
+  await restore(entry.id);
   assert.ok(getPerson(b.pid));
   assert.equal(getPerson(child.pid)!.fatherPid, b.pid);
   assert.equal(

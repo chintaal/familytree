@@ -1,49 +1,101 @@
-import React from "react";
+import React, { lazy, Suspense } from "react";
 import ReactDOM from "react-dom/client";
-import { createBrowserRouter, RouterProvider, Navigate } from "react-router-dom";
+import { createBrowserRouter, RouterProvider, Navigate, useSearchParams } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "./index.css";
+import "./archive.css";
 import { StudioShell } from "./components/StudioShell.tsx";
-import { StudioHub } from "./pages/StudioHub.tsx";
-import { Dashboard } from "./pages/Dashboard.tsx";
-import { PersonPage } from "./pages/PersonPage.tsx";
-import { PathFinderPage } from "./pages/PathFinderPage.tsx";
-import { CousinsPage } from "./pages/CousinsPage.tsx";
-import { DataGridPage } from "./pages/DataGridPage.tsx";
-import { QualityPage } from "./pages/QualityPage.tsx";
-import { HeritagePage } from "./pages/HeritagePage.tsx";
-import { HistoryPage } from "./pages/HistoryPage.tsx";
-import { MergePage } from "./pages/MergePage.tsx";
-import { ImportExportPage } from "./pages/ImportExportPage.tsx";
+import { ArchiveHome } from "./pages/ArchiveHome.tsx";
 import { LegacyTreeRedirect, LegacyPedigreeRedirect } from "./pages/LegacyRedirects.tsx";
 
+const StudioHub = lazy(() =>
+  import("./pages/StudioHub.tsx").then((m) => ({ default: m.StudioHub })),
+);
+function ArchiveIndex() {
+  const [params] = useSearchParams();
+  const exploring = Array.from(params.keys()).some((key) => key !== "new");
+  return exploring ? (
+    <Suspense
+      fallback={
+        <p className="page-loading" role="status">
+          Opening tree studio…
+        </p>
+      }
+    >
+      <StudioHub />
+    </Suspense>
+  ) : (
+    <ArchiveHome />
+  );
+}
 const qc = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: false, retry: 1 } },
 });
-
 const router = createBrowserRouter([
   {
     path: "/",
     element: <StudioShell />,
+    hydrateFallbackElement: (
+      <p className="page-loading" role="status">
+        Opening archive…
+      </p>
+    ),
     children: [
-      { index: true, element: <StudioHub /> },
-      { path: "dashboard", element: <Dashboard /> },
-      { path: "person/:pid", element: <PersonPage /> },
+      { index: true, element: <ArchiveIndex /> },
+      {
+        path: "dashboard",
+        lazy: async () => ({ Component: (await import("./pages/Dashboard.tsx")).Dashboard }),
+      },
+      {
+        path: "person/:pid",
+        lazy: async () => ({ Component: (await import("./pages/PersonPage.tsx")).PersonPage }),
+      },
       { path: "tree/:pid", element: <LegacyTreeRedirect /> },
       { path: "pedigree/:pid", element: <LegacyPedigreeRedirect /> },
-      { path: "path", element: <PathFinderPage /> },
-      { path: "cousins/:pid", element: <CousinsPage /> },
-      { path: "data", element: <DataGridPage /> },
-      { path: "quality", element: <QualityPage /> },
-      { path: "heritage", element: <HeritagePage /> },
-      { path: "history", element: <HistoryPage /> },
-      { path: "merge", element: <MergePage /> },
-      { path: "import-export", element: <ImportExportPage /> },
+      {
+        path: "path",
+        lazy: async () => ({
+          Component: (await import("./pages/PathFinderPage.tsx")).PathFinderPage,
+        }),
+      },
+      {
+        path: "cousins/:pid",
+        lazy: async () => ({ Component: (await import("./pages/CousinsPage.tsx")).CousinsPage }),
+      },
+      {
+        path: "data",
+        lazy: async () => ({ Component: (await import("./pages/DataGridPage.tsx")).DataGridPage }),
+      },
+      {
+        path: "gallery",
+        lazy: async () => ({ Component: (await import("./pages/GalleryPage.tsx")).GalleryPage }),
+      },
+      {
+        path: "quality",
+        lazy: async () => ({ Component: (await import("./pages/QualityPage.tsx")).QualityPage }),
+      },
+      {
+        path: "heritage",
+        lazy: async () => ({ Component: (await import("./pages/HeritagePage.tsx")).HeritagePage }),
+      },
+      {
+        path: "history",
+        lazy: async () => ({ Component: (await import("./pages/HistoryPage.tsx")).HistoryPage }),
+      },
+      {
+        path: "merge",
+        lazy: async () => ({ Component: (await import("./pages/MergePage.tsx")).MergePage }),
+      },
+      {
+        path: "import-export",
+        lazy: async () => ({
+          Component: (await import("./pages/ImportExportPage.tsx")).ImportExportPage,
+        }),
+      },
       { path: "*", element: <Navigate to="/" replace /> },
     ],
   },
 ]);
-
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <QueryClientProvider client={qc}>

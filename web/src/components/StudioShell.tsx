@@ -1,67 +1,57 @@
 import { useEffect, useState } from "react";
-import { Outlet, useNavigate, useLocation } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { api } from "../lib/api.ts";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
+import {
+  TreeDeciduous,
+  PanelsTopLeft,
+  GitFork,
+  UsersRound,
+  Route,
+  Images,
+  Map,
+  ChartNoAxesColumn,
+  ListChecks,
+  History,
+  ArrowLeftRight,
+  Search,
+  Menu,
+  Sun,
+  Moon,
+  Keyboard,
+  SlidersHorizontal,
+  Plus,
+  X,
+  ChevronRight,
+  type LucideIcon,
+} from "lucide-react";
 import { useTheme } from "../lib/theme.ts";
+import { personUrl, studioUrl } from "../lib/links.ts";
 import { CommandPalette } from "./CommandPalette.tsx";
-import { Icon, IconLabel, Icons, type AppIconName } from "./icons.tsx";
-import { IconNavItem } from "./IconNavItem.tsx";
-import { HoverTip } from "./HoverTip.tsx";
 import { ShortcutHelp } from "./ShortcutHelp.tsx";
+import { PersonForm } from "./PersonForm.tsx";
+import { Modal } from "./Modal.tsx";
+import { ChartSettings } from "./ViewMenu.tsx";
+import { useViewPrefsState, ViewPrefsContext } from "../lib/viewPrefs.ts";
 import { installShortcutListener, useShortcut } from "../lib/shortcuts.ts";
 
-const rail: { to: string; label: string; icon: AppIconName; description: string; end?: boolean }[] =
-  [
-    {
-      to: "/",
-      label: "Studio",
-      icon: "studio",
-      description: "Interactive canvas for graph, tree, pedigree, and chart views",
-      end: true,
-    },
-    {
-      to: "/dashboard",
-      label: "Overview",
-      icon: "dashboard",
-      description: "Family statistics, charts, and generation breakdown",
-    },
-    {
-      to: "/data",
-      label: "People",
-      icon: "people",
-      description: "Browse, search, and edit everyone in your family",
-    },
-    {
-      to: "/path",
-      label: "Relate",
-      icon: "relate",
-      description: "Find how any two people are connected",
-    },
-    {
-      to: "/heritage",
-      label: "Heritage",
-      icon: "heritage",
-      description: "Birth timeline, family places and birthday reminders",
-    },
-    {
-      to: "/history",
-      label: "History",
-      icon: "history",
-      description: "Recover recent changes and create complete backups",
-    },
-    {
-      to: "/quality",
-      label: "Quality",
-      icon: "quality",
-      description: "Spot missing dates, genders, and data inconsistencies",
-    },
-    {
-      to: "/import-export",
-      label: "Import",
-      icon: "importExport",
-      description: "Upload your workbook or export to Excel, CSV, or GEDCOM",
-    },
-  ];
+interface Destination {
+  label: string;
+  to: string;
+  icon: LucideIcon;
+}
+const browse: Destination[] = [
+  { label: "Archive home", to: "/", icon: PanelsTopLeft },
+  { label: "Tree studio", to: studioUrl({ view: "tree" }), icon: GitFork },
+  { label: "People", to: "/data", icon: UsersRound },
+  { label: "Relationships", to: "/path", icon: Route },
+  { label: "Heritage", to: "/heritage", icon: Map },
+  { label: "Photo gallery", to: "/gallery", icon: Images },
+];
+const manage: Destination[] = [
+  { label: "Family overview", to: "/dashboard", icon: ChartNoAxesColumn },
+  { label: "Data quality", to: "/quality", icon: ListChecks },
+  { label: "History & backups", to: "/history", icon: History },
+  { label: "Import & export", to: "/import-export", icon: ArrowLeftRight },
+];
 
 export function StudioShell() {
   const navigate = useNavigate();
@@ -69,149 +59,205 @@ export function StudioShell() {
   const { theme, toggle } = useTheme();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const { data: meta } = useQuery({ queryKey: ["meta"], queryFn: api.meta });
-
-  const isStudio = location.pathname === "/";
-
+  const [navOpen, setNavOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const viewPrefs = useViewPrefsState();
+  const params = new URLSearchParams(location.search);
+  const adding = params.get("new") === "1";
+  params.delete("new");
+  const chart = location.pathname === "/" && params.size > 0;
+  const current = chart
+    ? browse[1]
+    : ([...browse, ...manage].find((d) => d.to === location.pathname) ??
+      (location.pathname.startsWith("/person/")
+        ? browse[2]
+        : location.pathname.startsWith("/cousins/")
+          ? browse[3]
+          : manage[1]));
+  const cancelCreate = () => {
+    if (location.state?.addPersonFrom) navigate(-1);
+    else
+      navigate(
+        { pathname: location.pathname, search: params.toString(), hash: location.hash },
+        { replace: true },
+      );
+  };
+  const addPerson = () => {
+    params.set("new", "1");
+    navigate(
+      { pathname: location.pathname, search: params.toString(), hash: location.hash },
+      { state: { addPersonFrom: location.key } },
+    );
+  };
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setPaletteOpen((o) => !o);
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        event.key.toLowerCase() === "k" &&
+        !document.querySelector("dialog[open]")
+      ) {
+        event.preventDefault();
+        setPaletteOpen((open) => !open);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-
-  // one listener for the whole app; pages register/unregister their own bindings into it
   useEffect(() => installShortcutListener(), []);
-  useShortcut("Global", "?", "Show this help", () => setHelpOpen((o) => !o), []);
+  useShortcut("Global", "?", "Show this help", () => setHelpOpen(true), []);
   useShortcut("Global", "/", "Search people or run a command", () => setPaletteOpen(true), []);
 
-  return (
-    <div className="app-shell" style={{ display: "flex", height: "100vh", overflow: "hidden" }}>
-      <a className="skip-link" href="#main-content">
-        Skip to content
-      </a>
-      {/* icon rail */}
-      <aside
-        className="no-print"
-        style={{
-          width: 80,
-          flexShrink: 0,
-          borderRight: "1px solid var(--color-border)",
-          background: "var(--color-surface)",
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          padding: "12px 0 14px",
-          gap: 2,
-          overflowY: "auto",
-        }}
+  const navigation = (mobile: boolean) => (
+    <>
+      <Link
+        className="archive-brand"
+        to="/"
+        onClick={() => setNavOpen(false)}
+        aria-label="Go to archive home"
       >
-        <HoverTip title="FamilyTree" description="Your family tree workspace — start here">
-          <button
-            type="button"
-            className="icon-nav-item"
-            style={{
-              marginBottom: 4,
-              background: "none",
-              border: "none",
-              padding: 0,
-              cursor: "pointer",
-            }}
-            onClick={() => navigate("/")}
-            aria-label="Go to Studio home"
-          >
-            <span className="icon-nav-icon active" style={{ color: "var(--color-primary)" }}>
-              <Icons.logo size={24} strokeWidth={1.65} />
-            </span>
-            <span className="icon-nav-label active">Home</span>
-          </button>
-        </HoverTip>
-
-        {rail.map((r) => (
-          <IconNavItem key={r.to} {...r} />
+        <span className="brand-mark">
+          <TreeDeciduous aria-hidden />
+        </span>
+        <span>Family Tree</span>
+      </Link>
+      {mobile && (
+        <button
+          className="nav-close"
+          onClick={() => setNavOpen(false)}
+          aria-label="Close navigation"
+        >
+          <X />
+        </button>
+      )}
+      <nav aria-label="Archive navigation">
+        {[
+          { items: browse, label: "Archive" },
+          { items: manage, label: "Workspace" },
+        ].map(({ items, label }) => (
+          <div className="nav-group" key={label}>
+            <h2>{label}</h2>
+            {items.map(({ to, label, icon: NavIcon }) => (
+              <Link
+                key={to}
+                to={to}
+                aria-current={current.to === to ? "page" : undefined}
+                className="archive-nav-link"
+                title={label}
+                onClick={() => setNavOpen(false)}
+              >
+                <NavIcon size={18} aria-hidden />
+                <span>{label}</span>
+              </Link>
+            ))}
+          </div>
         ))}
-
-        <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 2 }}>
-          <IconNavItem
-            icon={theme === "dark" ? "themeLight" : "themeDark"}
-            label="Theme"
-            description="Switch between light and dark appearance"
-            onClick={toggle}
-          />
-        </div>
-      </aside>
-
-      {/* main column */}
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
-        <header
-          className="no-print"
-          style={{
-            height: 56,
-            flexShrink: 0,
-            borderBottom: "1px solid var(--color-border)",
-            display: "flex",
-            alignItems: "center",
-            gap: 12,
-            padding: "0 16px",
-            background: "var(--color-surface)",
+      </nav>
+      <div className="nav-utilities">
+        <button
+          title="Chart settings"
+          onClick={() => {
+            setNavOpen(false);
+            setSettingsOpen(true);
           }}
         >
-          <button
-            onClick={() => setPaletteOpen(true)}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 10,
-              maxWidth: 420,
-              width: "100%",
-              padding: "8px 12px",
-              borderRadius: 10,
-              background: "var(--color-bg-2)",
-              border: "1px solid var(--color-border)",
-              color: "var(--color-muted)",
-              cursor: "pointer",
-              fontSize: 14,
-            }}
-          >
-            <Icon name="search" size={16} />
-            <span style={{ flex: 1, textAlign: "left" }}>Search people or run a command…</span>
-            <span className="kbd">⌘K</span>
-          </button>
-
-          <div style={{ flex: 1 }} />
-
-          <div style={{ fontSize: 12.5, color: "var(--color-muted)" }}>
-            {meta?.persons != null ? `${meta.persons} people` : ""}
-          </div>
-          <button className="btn btn-primary" onClick={() => navigate("/?new=1")}>
-            <IconLabel name="add" size={15}>
-              Add person
-            </IconLabel>
-          </button>
-        </header>
-
-        <main
-          id="main-content"
-          style={
-            isStudio
-              ? { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }
-              : { flex: 1, minHeight: 0, overflowY: "auto", padding: 24 }
-          }
+          <SlidersHorizontal size={17} />
+          <span>Chart settings</span>
+        </button>
+        <button onClick={toggle} title="Switch theme">
+          {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
+          <span>{theme === "dark" ? "Light theme" : "Dark theme"}</span>
+        </button>
+        <button
+          onClick={() => {
+            setNavOpen(false);
+            setHelpOpen(true);
+          }}
+          title="Keyboard shortcuts"
         >
-          <Outlet />
-        </main>
+          <Keyboard size={17} />
+          <span>Keyboard shortcuts</span>
+        </button>
       </div>
+    </>
+  );
 
-      <CommandPalette
-        open={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
-        onToggleTheme={toggle}
-      />
-      <ShortcutHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
-    </div>
+  return (
+    <ViewPrefsContext.Provider value={viewPrefs}>
+      <div className="app-shell archive-shell">
+        <a className="skip-link" href="#main-content">
+          Skip to content
+        </a>
+        <aside className="archive-sidebar no-print">{navigation(false)}</aside>
+        {navOpen && (
+          <Modal
+            titleId="mobile-menu-title"
+            className="archive-drawer"
+            onClose={() => setNavOpen(false)}
+          >
+            <span id="mobile-menu-title" className="sr-only">
+              Archive navigation
+            </span>
+            {navigation(true)}
+          </Modal>
+        )}
+        <div className="archive-workspace">
+          <header className="archive-topbar no-print">
+            <button
+              className="mobile-nav-toggle"
+              aria-label="Open navigation"
+              onClick={() => setNavOpen(true)}
+            >
+              <Menu size={21} />
+            </button>
+            <div className="archive-crumb">
+              <span>Workspace</span>
+              <ChevronRight size={14} />
+              <strong>{current.label}</strong>
+            </div>
+            <button
+              className="archive-search"
+              aria-label="Search people or run a command"
+              onClick={() => setPaletteOpen(true)}
+            >
+              <Search size={16} />
+              <span>Search archive…</span>
+              <kbd>⌘ K</kbd>
+            </button>
+            <button className="btn btn-primary add-person-action" onClick={addPerson}>
+              <Plus size={16} /> Add person
+            </button>
+          </header>
+          <main
+            id="main-content"
+            tabIndex={-1}
+            className={chart ? "chart-workspace" : "page-workspace"}
+          >
+            <Outlet />
+          </main>
+        </div>
+        {adding && (
+          <Modal titleId="add-person-title" onClose={cancelCreate}>
+            <div className="dialog-heading">
+              <h2 id="add-person-title">Add a person</h2>
+              <button className="icon-btn" aria-label="Close" onClick={cancelCreate}>
+                <X size={18} />
+              </button>
+            </div>
+            <PersonForm
+              mode="create"
+              onCancel={cancelCreate}
+              onDone={(pid) => navigate(personUrl(pid), { replace: true })}
+            />
+          </Modal>
+        )}
+        <CommandPalette
+          open={paletteOpen}
+          onClose={() => setPaletteOpen(false)}
+          onToggleTheme={toggle}
+        />
+        <ShortcutHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
+        {settingsOpen && <ChartSettings showDepth onClose={() => setSettingsOpen(false)} />}
+      </div>
+    </ViewPrefsContext.Provider>
   );
 }

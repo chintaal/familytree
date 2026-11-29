@@ -2,15 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState, Suspense, lazy } fro
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
-import type { Person, Stats, ClusterSummary } from "@ft/shared";
-import { exportStage } from "../lib/chartExport.ts";
+import type { Person } from "@ft/shared";
+import { boundedNeighborhood } from "../canvas/neighborhood.ts";
+import { exportVector, exportStage } from "../lib/chartExport.ts";
 import { QueryError } from "../components/QueryState.tsx";
 import { api } from "../lib/api.ts";
 import { genderColor, initials } from "../lib/format.ts";
-import { useViewPrefsState, ViewPrefsContext, type ColorBy } from "../lib/viewPrefs.ts";
+import { useViewPrefs, type ColorBy } from "../lib/viewPrefs.ts";
 import { useShortcut } from "../lib/shortcuts.ts";
-import { personUrl, relateUrl, studioUrl } from "../lib/links.ts";
-import { getRecentFocus, pushRecentFocus, type RecentFocusEntry } from "../lib/recentFocus.ts";
+import { personUrl, relateUrl } from "../lib/links.ts";
+import { pushRecentFocus } from "../lib/recentFocus.ts";
 import { FamilyCanvas } from "../canvas/FamilyCanvas.tsx";
 import {
   fromGraph,
@@ -28,7 +29,6 @@ import { Icon, type AppIconName } from "../components/icons.tsx";
 import { HoverTip } from "../components/HoverTip.tsx";
 import { ViewMenu } from "../components/ViewMenu.tsx";
 import { PersonPicker } from "../components/PersonPicker.tsx";
-import { OnboardingHints } from "../components/OnboardingHints.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 
 const FanChart = lazy(() => import("../viz/FanChart.tsx").then((m) => ({ default: m.FanChart })));
@@ -83,11 +83,9 @@ const COLOR_CYCLE: ColorBy[] = ["gender", "family", "generation", "side", "livin
 
 export function StudioHub() {
   const navigate = useNavigate();
-  const viewPrefsState = useViewPrefsState();
-  const { prefs, setPrefs } = viewPrefsState;
+  const { prefs, setPrefs } = useViewPrefs();
   const [params, setParams] = useSearchParams();
   const [selectedPid, setSelectedPid] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
   const chartStage = useRef<HTMLDivElement>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
@@ -122,12 +120,13 @@ export function StudioHub() {
   const view: View = viewParam && VIEWS.some((v) => v.id === viewParam) ? viewParam : "graph";
   const side =
     params.get("side") ||
-    (view === "graph" && !params.get("cluster") ? branches[0]?.side : "") ||
+    (view === "graph" && !params.get("cluster") && params.get("branch") !== "all"
+      ? branches[0]?.side
+      : "") ||
     "";
   const clusterParam = params.get("cluster") ?? "";
   const focusParam = params.get("focus") ?? "";
   const focusPid = focusParam || persons?.[0]?.pid || "";
-  const isLanding = [...params.keys()].length === 0;
   const pathParam = params.get("path") ?? "";
   const [pathA, pathB] = pathParam.includes("..") ? pathParam.split("..") : ["", ""];
   const colorParam = params.get("color") as ColorBy | null;
@@ -151,7 +150,8 @@ export function StudioHub() {
 
   const setView = useCallback((v: View) => patchParams({ view: v }), [patchParams]);
   const setSide = useCallback(
-    (s: string) => patchParams({ view: "graph", side: s }, true),
+    (s: string) =>
+      patchParams({ view: "graph", side: s, cluster: "", branch: s ? "" : "all" }, true),
     [patchParams],
   );
 
@@ -159,7 +159,7 @@ export function StudioHub() {
   const focusTree = useCallback(
     (pid: string) => {
       processedFocus.current = pid;
-      setCreating(false);
+
       setSelectedPid(pid);
       patchParams({ view: "tree", focus: pid });
     },
@@ -168,7 +168,7 @@ export function StudioHub() {
   const focusPed = useCallback(
     (pid: string) => {
       processedFocus.current = pid;
-      setCreating(false);
+
       setSelectedPid(pid);
       patchParams({ view: "pedigree", focus: pid });
     },
@@ -177,25 +177,15 @@ export function StudioHub() {
   const focusGraph = useCallback(
     (pid: string) => {
       processedFocus.current = pid;
-      setCreating(false);
+
       setSelectedPid(pid);
       patchParams({ view: "graph", focus: pid });
     },
     [patchParams],
   );
   const selectPid = useCallback((pid: string | null) => {
-    setCreating(false);
     setSelectedPid(pid);
   }, []);
-
-  // consume ?new=1 from the shell / command palette
-  useEffect(() => {
-    if (params.get("new") === "1") {
-      setCreating(true);
-      setSelectedPid(null);
-      patchParams({ new: "" }, true);
-    }
-  }, [params, patchParams]);
 
   // when the focused person changes (palette deep link, re-root), select them
   // and align the graph branch — once per focus value, after people load
@@ -203,7 +193,7 @@ export function StudioHub() {
     if (!focusParam || !personMap.size) return;
     if (processedFocus.current === focusParam) return;
     processedFocus.current = focusParam;
-    setCreating(false);
+
     setSelectedPid(focusParam);
     const p = personMap.get(focusParam);
     if (p) pushRecentFocus(focusParam, p.name);
@@ -219,10 +209,10 @@ export function StudioHub() {
 
   // Deep-link color mode: /?color=family (and keep prefs in sync when the URL changes).
   useEffect(() => {
-    if (colorParam && COLOR_CYCLE.includes(colorParam) && colorParam !== prefs.colorBy) {
+    if (colorParam && COLOR_CYCLE.includes(colorParam)) {
       setPrefs({ colorBy: colorParam });
     }
-  }, [colorParam, prefs.colorBy, setPrefs]);
+  }, [colorParam, setPrefs]);
 
   useShortcut(
     "Studio",
@@ -230,7 +220,6 @@ export function StudioHub() {
     "Close inspector",
     () => {
       setSelectedPid(null);
-      setCreating(false);
     },
     [],
   );
@@ -380,7 +369,7 @@ export function StudioHub() {
         side: side || undefined,
         cluster: clusterParam ? Number(clusterParam) : undefined,
       }),
-    enabled: view === "graph" && (!!side || !!clusterParam),
+    enabled: view === "graph" && !!stats?.total,
   });
   const treeQ = useQuery({
     queryKey: ["tree", focusPid, prefs.treeDepth],
@@ -395,7 +384,7 @@ export function StudioHub() {
   const clustersQ = useQuery({
     queryKey: ["clusters"],
     queryFn: api.clusters,
-    enabled: view === "clusters" || isLanding,
+    enabled: view === "clusters",
   });
   const relQ = useQuery({
     queryKey: ["rel", pathA, pathB],
@@ -435,7 +424,7 @@ export function StudioHub() {
     [patchParams],
   );
 
-  const model = useMemo<FlowModel>(() => {
+  const fullModel = useMemo<FlowModel>(() => {
     let m: FlowModel;
     if (view === "graph") m = graphQ.data ? fromGraph(graphQ.data) : EMPTY;
     else if (view === "tree")
@@ -475,16 +464,33 @@ export function StudioHub() {
     pathB,
   ]);
 
+  const requested = Number(params.get("limit"));
+  const limit = Number.isSafeInteger(requested) && requested > 0 ? Math.max(120, requested) : 120;
+  const model = useMemo(
+    () =>
+      view === "graph"
+        ? boundedNeighborhood(fullModel, [...pathPids, focusParam], limit)
+        : fullModel,
+    [fullModel, pathPids, focusParam, limit, view],
+  );
+  const omitted = fullModel.nodes.length - model.nodes.length;
+  const asList = params.get("display") === "list" && CANVAS_VIEWS.has(view);
   const pathFocus = useMemo(
     () => (pathPids.length ? pathFocusSet(model, pathPids) : null),
     [model, pathPids],
   );
 
   const dir = view === "pedigree" ? "LR" : "TB";
-  const busy =
-    (view === "graph" && graphQ.isFetching) ||
-    (view === "tree" && treeQ.isFetching) ||
-    (view === "pedigree" && pedQ.isFetching);
+  const activeQuery = {
+    graph: graphQ,
+    tree: treeQ,
+    sunburst: treeQ,
+    pedigree: pedQ,
+    fan: pedQ,
+    clusters: clustersQ,
+    grid: peopleQuery,
+  }[view];
+  const busy = activeQuery.isFetching;
   const rootPerson = personMap.get(focusPid);
   const rootName = rootPerson?.name ?? focusPid;
   const reRoot = view === "pedigree" ? focusPed : focusTree;
@@ -499,13 +505,7 @@ export function StudioHub() {
         ? "Click a node to inspect · double-click to re-root the pedigree · shift-click a second node to relate them"
         : "Click a node to inspect · double-click to grow a tree from it · shift-click a second node to relate them";
 
-  const loadError =
-    statsQuery.error ||
-    peopleQuery.error ||
-    graphQ.error ||
-    treeQ.error ||
-    pedQ.error ||
-    clustersQ.error;
+  const loadError = statsQuery.error || peopleQuery.error || activeQuery.error;
   if (loadError)
     return (
       <QueryError
@@ -513,632 +513,532 @@ export function StudioHub() {
         retry={() => {
           statsQuery.refetch();
           peopleQuery.refetch();
-          if (view === "graph") graphQ.refetch();
-          if (view === "tree" || view === "sunburst") treeQ.refetch();
-          if (view === "pedigree" || view === "fan") pedQ.refetch();
-          if (view === "clusters" || isLanding) clustersQ.refetch();
+          if (view !== "grid") activeQuery.refetch();
         }}
       />
     );
   return (
-    <ViewPrefsContext.Provider value={viewPrefsState}>
-      <div
-        style={{
-          position: "relative",
-          flex: 1,
-          minHeight: 0,
-          display: "flex",
-          flexDirection: "column",
-        }}
-      >
-        {isLanding && (
-          <StudioLanding
-            stats={stats}
-            clusters={clustersQ.data}
-            onSelectCluster={onSelectCluster}
-            onFocus={(pid) => patchParams({ focus: pid })}
-            personNames={personNames}
-          />
-        )}
-        {!isLanding && (
-          <>
-            {/* Toolbar stays above the stage so the inspector cannot cover chart actions. */}
-            <div
-              className="studio-toolbar no-print"
-              style={{
-                position: "relative",
-                flexShrink: 0,
-                padding: "12px 14px",
-                zIndex: 15,
-                display: "flex",
-                alignItems: "center",
-                gap: 12,
-                pointerEvents: "none",
-                flexWrap: "wrap",
-              }}
-            >
-              <div
-                className="panel"
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                  padding: 5,
-                  pointerEvents: "auto",
-                }}
-              >
-                <div
-                  className="seg"
-                  style={{ border: "none", background: "transparent", padding: 0 }}
-                >
-                  {VIEWS.map((v, i) => (
-                    <HoverTip
-                      key={v.id}
-                      title={`${v.label} — press ${i + 1}`}
-                      description={v.description}
-                      side="top"
-                    >
-                      <button
-                        className={"seg-item seg-item-col" + (view === v.id ? " active" : "")}
-                        onClick={() => setView(v.id)}
-                        aria-pressed={view === v.id}
-                      >
-                        <Icon name={v.icon} size={16} />
-                        <span className="icon-nav-label">{v.label}</span>
-                      </button>
-                    </HoverTip>
-                  ))}
-                </div>
-              </div>
-
-              {view === "graph" && !!branches.length && (
-                <div
-                  className="panel"
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 4,
-                    padding: 5,
-                    pointerEvents: "auto",
-                    maxWidth: "55vw",
-                    overflowX: "auto",
-                  }}
-                >
-                  <span
-                    style={{
-                      fontSize: 12,
-                      color: "var(--color-muted)",
-                      padding: "0 6px",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    Branch
-                  </span>
-                  {branches.map((s) => (
-                    <button
-                      key={s.side}
-                      className={"seg-item" + (side === s.side ? " active" : "")}
-                      onClick={() => setSide(s.side)}
-                      style={{ whiteSpace: "nowrap" }}
-                    >
-                      {s.side} <span style={{ color: "var(--color-faint)" }}>{s.count}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {(view === "tree" || view === "pedigree") && (
-                <RootChip person={rootPerson} fallbackName={rootName} onPick={reRoot} />
-              )}
-
-              <div
-                style={{
-                  marginLeft: "auto",
-                  display: "flex",
-                  gap: 8,
-                  pointerEvents: "auto",
-                  alignItems: "center",
-                }}
-              >
-                {view !== "grid" && (
-                  <>
-                    <button
-                      className="btn btn-sm"
-                      onClick={() => {
-                        setExportError(null);
-                        exportStage(chartStage.current, exportName).catch((e: Error) =>
-                          setExportError(e.message),
-                        );
-                      }}
-                    >
-                      PNG
-                    </button>
-                    <button
-                      className="btn btn-sm"
-                      onClick={() => {
-                        setExportError(null);
-                        exportStage(chartStage.current, exportName, true).catch((e: Error) =>
-                          setExportError(e.message),
-                        );
-                      }}
-                    >
-                      Print / PDF
-                    </button>
-                  </>
-                )}
-                {view !== "grid" && <ViewMenu showDepth={view === "tree" || view === "pedigree"} />}
-                {busy && (
-                  <div
-                    className="panel"
-                    style={{ padding: "7px 12px", fontSize: 12.5, color: "var(--color-muted)" }}
-                  >
-                    Laying out…
-                  </div>
-                )}
-                {CANVAS_VIEWS.has(view) && (
-                  <div
-                    className="panel"
-                    style={{ padding: "7px 12px", fontSize: 12.5, color: "var(--color-muted)" }}
-                  >
-                    {model.nodes.length} nodes
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* stage */}
-            <div
-              ref={chartStage}
-              className={"studio-stage" + (selectedPid || creating ? " has-inspector" : "")}
-              style={{ flex: 1, minHeight: 0, position: "relative" }}
-            >
-              {exportError && (
-                <div
-                  className="notice notice-error no-print"
-                  role="alert"
-                  style={{ position: "absolute", top: 90, left: 16, zIndex: 20 }}
-                >
-                  {exportError}
-                </div>
-              )}
-              {view === "grid" && (
-                <PeopleGrid
-                  persons={
-                    params.get("generation") != null && personIndex.size
-                      ? (persons ?? []).filter(
-                          (p) =>
-                            personIndex.get(p.pid)?.generation === Number(params.get("generation")),
-                        )
-                      : (persons ?? [])
-                  }
-                  selectedPid={selectedPid}
-                  onSelect={selectPid}
-                  onFocus={focusTree}
-                />
-              )}
-
-              {CANVAS_VIEWS.has(view) && (
-                <FamilyCanvas
-                  model={model}
-                  dir={dir}
-                  selectedId={selectedPid}
-                  onSelect={selectPid}
-                  onFocus={reRoot}
-                  onRelate={relate}
-                  focusSet={pathFocus}
-                  exportName={exportName}
-                  layoutMode={
-                    (view === "tree" || view === "pedigree") && prefs.treeLayout === "enhanced"
-                      ? "binary"
-                      : "dagre"
-                  }
-                  ancestorMode={view === "pedigree"}
-                />
-              )}
-
-              {view === "fan" && (
-                <Suspense
-                  fallback={
-                    <div style={{ padding: 40, color: "var(--color-muted)" }}>
-                      Loading fan chart…
-                    </div>
-                  }
-                >
-                  {pedQ.data ? (
-                    <FanChart
-                      root={pedQ.data}
-                      colorBy={prefs.colorBy}
-                      personIndex={personIndex}
-                      onSelect={selectPid}
-                      onFocus={focusPed}
-                    />
-                  ) : (
-                    <EmptyState
-                      icon="fan"
-                      title="Pick someone to root the fan"
-                      description="Search with ⌘K or open the pedigree view and double-click a person."
-                    />
-                  )}
-                </Suspense>
-              )}
-
-              {view === "sunburst" && (
-                <Suspense
-                  fallback={
-                    <div style={{ padding: 40, color: "var(--color-muted)" }}>
-                      Loading sunburst…
-                    </div>
-                  }
-                >
-                  {treeQ.data ? (
-                    <Sunburst
-                      root={treeQ.data}
-                      colorBy={prefs.colorBy}
-                      personIndex={personIndex}
-                      onSelect={selectPid}
-                      onFocus={focusTree}
-                    />
-                  ) : (
-                    <EmptyState
-                      icon="sunburst"
-                      title="Pick someone to root the sunburst"
-                      description="Search with ⌘K or open the tree view and double-click a person."
-                    />
-                  )}
-                </Suspense>
-              )}
-
-              {view === "clusters" && (
-                <Suspense
-                  fallback={
-                    <div style={{ padding: 40, color: "var(--color-muted)" }}>
-                      Loading family galaxy…
-                    </div>
-                  }
-                >
-                  {clustersQ.data?.length ? (
-                    <ClusterGalaxy
-                      clusters={clustersQ.data}
-                      onSelectCluster={onSelectCluster}
-                      personNames={personNames}
-                    />
-                  ) : (
-                    <EmptyState
-                      icon="clusters"
-                      title="No families to show"
-                      description="Import a workbook or add people to see the family galaxy."
-                    />
-                  )}
-                </Suspense>
-              )}
-
-              {relQ.data && pathA && pathB && (
-                <div
-                  className="panel scale-in"
-                  style={{
-                    position: "absolute",
-                    top: 90,
-                    left: 14,
-                    zIndex: 12,
-                    padding: "10px 16px",
-                    maxWidth: "min(360px, calc(100% - 28px))",
-                  }}
-                >
-                  <div
-                    style={{
-                      fontSize: 12,
-                      color: "var(--color-muted)",
-                      display: "flex",
-                      justifyContent: "space-between",
-                      gap: 8,
-                    }}
-                  >
-                    <span>
-                      {personMap.get(pathB)?.name ?? pathB} is {personMap.get(pathA)?.name ?? pathA}
-                      's
-                    </span>
-                    <button
-                      className="icon-btn"
-                      style={{ width: 20, height: 20, flexShrink: 0 }}
-                      onClick={() => patchParams({ path: "" })}
-                      title="Clear"
-                    >
-                      <Icon name="close" size={12} />
-                    </button>
-                  </div>
-                  {relQ.data.found ? (
-                    <>
-                      <div
-                        style={{
-                          fontSize: 20,
-                          fontWeight: 800,
-                          color: "var(--color-primary)",
-                          marginTop: 2,
-                          textTransform: "capitalize",
-                        }}
-                      >
-                        {relQ.data.label}
-                      </div>
-                      <div style={{ fontSize: 11, color: "var(--color-faint)", marginTop: 4 }}>
-                        {pathPids.length} people on the path
-                      </div>
-                    </>
-                  ) : (
-                    <div style={{ fontSize: 13, color: "var(--color-muted)", marginTop: 4 }}>
-                      No known relationship found.
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {(selectedPid || creating) && (
-                <Inspector
-                  pid={selectedPid}
-                  creating={creating}
-                  onClose={() => {
-                    setSelectedPid(null);
-                    setCreating(false);
-                  }}
-                  onSelectPid={selectPid}
-                  onFocusTree={focusTree}
-                  onFocusPedigree={focusPed}
-                />
-              )}
-            </div>
-
-            {/* hint bar + legend */}
-            <div
-              className="no-print"
-              style={{
-                position: "absolute",
-                bottom: 12,
-                left: 0,
-                right: 0,
-                display: "flex",
-                justifyContent: "center",
-                zIndex: 10,
-                pointerEvents: "none",
-              }}
-            >
-              <div
-                className="panel"
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 12,
-                  padding: "6px 14px",
-                  fontSize: 12,
-                  color: "var(--color-muted)",
-                  pointerEvents: "auto",
-                  flexWrap: "wrap",
-                  justifyContent: "center",
-                }}
-              >
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
-                  {prefs.colorBy === "gender" &&
-                    (
-                      [
-                        ["Male", "var(--color-male)"],
-                        ["Female", "var(--color-female)"],
-                        ["Unknown", "var(--color-unknown)"],
-                      ] as const
-                    ).map(([label, color]) => (
-                      <span
-                        key={label}
-                        style={{ display: "inline-flex", alignItems: "center", gap: 5 }}
-                      >
-                        <span
-                          style={{ width: 8, height: 8, borderRadius: "50%", background: color }}
-                        />
-                        {label}
-                      </span>
-                    ))}
-                  {prefs.colorBy !== "gender" && (
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                      Colored by{" "}
-                      <strong style={{ color: "var(--color-text)", textTransform: "capitalize" }}>
-                        {prefs.colorBy}
-                      </strong>{" "}
-                      — see legend
-                    </span>
-                  )}
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                    <span
-                      style={{
-                        width: 8,
-                        height: 3,
-                        borderRadius: 2,
-                        background: "var(--color-good)",
-                      }}
-                    />
-                    Living
-                  </span>
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                    <span
-                      style={{
-                        width: 8,
-                        height: 3,
-                        borderRadius: 2,
-                        background: "var(--color-bad)",
-                      }}
-                    />
-                    Deceased
-                  </span>
-                </span>
-                <span style={{ width: 1, height: 14, background: "var(--color-border)" }} />
-                <span>{hint}</span>
-                <span style={{ width: 1, height: 14, background: "var(--color-border)" }} />
-                <span>
-                  <span className="kbd">1–7</span> views · <span className="kbd">esc</span> close ·{" "}
-                  <span className="kbd">?</span> help
-                </span>
-              </div>
-            </div>
-          </>
-        )}
-        {(stats?.total ?? 0) > 0 && <OnboardingHints />}
-      </div>
-    </ViewPrefsContext.Provider>
-  );
-}
-
-/* ---------------------------------------------------------------- */
-
-function StudioLanding({
-  stats,
-  clusters,
-  onSelectCluster,
-  onFocus,
-  personNames,
-}: {
-  stats: Stats | undefined;
-  clusters: ClusterSummary[] | undefined;
-  onSelectCluster: (id: number) => void;
-  onFocus: (pid: string) => void;
-  personNames: Map<string, string>;
-}) {
-  const navigate = useNavigate();
-  const recent = useMemo(() => getRecentFocus(), []);
-  const largest = clusters?.[0];
-  const deepest = useMemo(
-    () =>
-      clusters?.length
-        ? clusters.reduce((a, b) => (b.maxGeneration > a.maxGeneration ? b : a))
-        : undefined,
-    [clusters],
-  );
-
-  if (stats && stats.total === 0) {
-    return (
-      <div style={{ position: "absolute", inset: 0 }}>
-        <EmptyState
-          icon="importExport"
-          title="No family data yet"
-          description="Import your Excel workbook to start exploring the tree, pedigree, and family galaxy."
-          action={{ label: "Go to Import", onClick: () => navigate("/import-export") }}
-        />
-      </div>
-    );
-  }
-
-  return (
     <div
       style={{
-        position: "absolute",
-        inset: 0,
+        position: "relative",
+        flex: 1,
+        minHeight: 0,
         display: "flex",
         flexDirection: "column",
-        padding: "20px 20px 0",
       }}
     >
-      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
-        <div className="card" style={{ padding: "12px 18px", flex: 1, minWidth: 120 }}>
-          <div style={{ fontSize: 24, fontWeight: 800 }}>{stats?.total ?? "—"}</div>
-          <div style={{ fontSize: 11.5, color: "var(--color-muted)" }}>people</div>
-        </div>
-        <div className="card" style={{ padding: "12px 18px", flex: 1, minWidth: 120 }}>
-          <div style={{ fontSize: 24, fontWeight: 800 }}>{clusters?.length ?? "—"}</div>
-          <div style={{ fontSize: 11.5, color: "var(--color-muted)" }}>families</div>
-        </div>
-        <div className="card" style={{ padding: "12px 18px", flex: 1, minWidth: 120 }}>
-          <div style={{ fontSize: 24, fontWeight: 800, color: "var(--color-accent)" }}>
-            {stats ? stats.maxGenerationDepth + 1 : "—"}
-          </div>
-          <div style={{ fontSize: 11.5, color: "var(--color-muted)" }}>generations</div>
-        </div>
-        <div className="card" style={{ padding: "12px 18px", flex: 1, minWidth: 120 }}>
-          <div style={{ fontSize: 24, fontWeight: 800, color: "var(--color-good)" }}>
-            {stats?.alive ?? "—"}
-          </div>
-          <div style={{ fontSize: 11.5, color: "var(--color-muted)" }}>living</div>
-        </div>
-        {largest && (
-          <div
-            className="card"
-            style={{ padding: "12px 18px", flex: 1.4, minWidth: 200, cursor: "pointer" }}
-            onClick={() => onSelectCluster(largest.id)}
-          >
-            <div style={{ fontSize: 13, fontWeight: 700 }}>{largest.label}</div>
-            <div style={{ fontSize: 11.5, color: "var(--color-muted)" }}>
-              largest family · {largest.size} members
-            </div>
-          </div>
-        )}
-        {deepest && (
-          <div
-            className="card"
-            style={{ padding: "12px 18px", flex: 1.4, minWidth: 200, cursor: "pointer" }}
-            onClick={() => onSelectCluster(deepest.id)}
-          >
-            <div style={{ fontSize: 13, fontWeight: 700 }}>
-              {deepest.maxGeneration + 1} generations deep
-            </div>
-            <div style={{ fontSize: 11.5, color: "var(--color-muted)" }}>
-              deepest lineage · {deepest.label}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {recent.length > 0 && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            marginBottom: 12,
-            flexWrap: "wrap",
-          }}
-        >
-          <span style={{ fontSize: 11.5, color: "var(--color-faint)" }}>Recent:</span>
-          {recent.map((r: RecentFocusEntry) => (
-            <button
-              key={r.pid}
-              className="chip"
-              style={{ cursor: "pointer" }}
-              onClick={() => onFocus(r.pid)}
-            >
-              {r.name}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div style={{ flex: 1, minHeight: 0, position: "relative" }}>
-        <Suspense
-          fallback={
-            <div style={{ color: "var(--color-muted)", padding: 20 }}>Loading family galaxy…</div>
-          }
-        >
-          {clusters && (
-            <ClusterGalaxy
-              clusters={clusters}
-              onSelectCluster={onSelectCluster}
-              personNames={personNames}
-            />
-          )}
-        </Suspense>
-      </div>
-
+      {/* Toolbar stays above the stage so the inspector cannot cover chart actions. */}
       <div
+        className="studio-toolbar no-print"
         style={{
+          position: "relative",
+          flexShrink: 0,
+          padding: "12px 14px",
+          zIndex: 15,
           display: "flex",
-          justifyContent: "center",
-          gap: 10,
-          padding: "10px 0 16px",
+          alignItems: "center",
+          gap: 12,
+          pointerEvents: "none",
           flexWrap: "wrap",
         }}
       >
-        <button className="btn btn-primary" onClick={() => navigate(studioUrl({ view: "graph" }))}>
-          Start exploring the graph →
-        </button>
-        <button className="btn" onClick={() => navigate("/dashboard")}>
-          Family overview
-        </button>
+        <div
+          className="panel"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            padding: 5,
+            pointerEvents: "auto",
+          }}
+        >
+          <div className="seg" style={{ border: "none", background: "transparent", padding: 0 }}>
+            {VIEWS.map((v, i) => (
+              <HoverTip
+                key={v.id}
+                title={`${v.label} — press ${i + 1}`}
+                description={v.description}
+                side="top"
+              >
+                <button
+                  className={"seg-item seg-item-col" + (view === v.id ? " active" : "")}
+                  onClick={() => setView(v.id)}
+                  aria-pressed={view === v.id}
+                >
+                  <Icon name={v.icon} size={16} />
+                  <span className="icon-nav-label">{v.label}</span>
+                </button>
+              </HoverTip>
+            ))}
+          </div>
+        </div>
+
+        <label className="compact-view-picker">
+          <span>View</span>
+          <select className="input" value={view} onChange={(e) => setView(e.target.value as View)}>
+            {VIEWS.map((v) => (
+              <option value={v.id} key={v.id}>
+                {v.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {view === "graph" && !!branches.length && (
+          <div
+            className="panel"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 4,
+              padding: 5,
+              pointerEvents: "auto",
+              maxWidth: "55vw",
+              overflowX: "auto",
+            }}
+          >
+            <span
+              style={{
+                fontSize: 12,
+                color: "var(--color-muted)",
+                padding: "0 6px",
+                whiteSpace: "nowrap",
+              }}
+            >
+              Branch
+            </span>
+            <select
+              className="studio-branch-select"
+              aria-label="Graph branch"
+              value={side}
+              onChange={(e) => setSide(e.target.value)}
+            >
+              <option value="">All branches</option>
+              {branches.map((s) => (
+                <option key={s.side} value={s.side}>
+                  {s.side} ({s.count})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {(view === "tree" || view === "pedigree" || view === "sunburst" || view === "fan") && (
+          <RootChip
+            person={rootPerson}
+            fallbackName={rootName}
+            onPick={(pid) => patchParams({ focus: pid })}
+          />
+        )}
+
+        <div
+          style={{
+            marginLeft: "auto",
+            display: "flex",
+            gap: 8,
+            pointerEvents: "auto",
+            alignItems: "center",
+          }}
+        >
+          {CANVAS_VIEWS.has(view) && (
+            <button
+              className="btn btn-sm"
+              aria-pressed={asList}
+              onClick={() => patchParams({ display: asList ? "" : "list" })}
+            >
+              {asList ? "Chart" : "List"}
+            </button>
+          )}
+          {view !== "grid" && !asList && (
+            <details
+              className="vector-actions"
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false;
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.stopPropagation();
+                  e.currentTarget.open = false;
+                  e.currentTarget.querySelector("summary")?.focus();
+                }
+              }}
+            >
+              <summary className="btn btn-sm">Export</summary>
+              <div
+                className="vector-menu"
+                onClick={(e) => {
+                  if ((e.target as HTMLElement).closest("button")) {
+                    const menu = e.currentTarget.closest("details");
+                    if (menu) {
+                      menu.open = false;
+                      menu.querySelector("summary")?.focus();
+                    }
+                  }
+                }}
+              >
+                <button
+                  className="btn btn-sm"
+                  onClick={() => {
+                    setExportError(null);
+                    exportStage(chartStage.current, exportName).catch((e: Error) =>
+                      setExportError(e.message),
+                    );
+                  }}
+                >
+                  Download PNG
+                </button>
+                <button
+                  className="btn btn-sm"
+                  onClick={() => {
+                    setExportError(null);
+                    exportStage(chartStage.current, exportName, true).catch((e: Error) =>
+                      setExportError(e.message),
+                    );
+                  }}
+                >
+                  Print / PDF
+                </button>
+                {[false, true].map((tile) => (
+                  <button
+                    className="btn"
+                    key={String(tile)}
+                    onClick={() => {
+                      setExportError(null);
+                      exportVector(chartStage.current, exportName, tile).catch((error: Error) =>
+                        setExportError(error.message),
+                      );
+                    }}
+                  >
+                    {tile ? "Print tiled chart" : "Download SVG"}
+                  </button>
+                ))}
+              </div>
+            </details>
+          )}
+          {view !== "grid" && view !== "clusters" && <ViewMenu showDepth={view !== "graph"} />}
+          {busy && (
+            <div
+              className="panel"
+              style={{ padding: "7px 12px", fontSize: 12.5, color: "var(--color-muted)" }}
+            >
+              Laying out…
+            </div>
+          )}
+          {CANVAS_VIEWS.has(view) && (
+            <div
+              className="panel"
+              style={{ padding: "7px 12px", fontSize: 12.5, color: "var(--color-muted)" }}
+            >
+              {model.nodes.length} nodes
+              {omitted > 0 && (
+                <button
+                  className="expand-neighborhood"
+                  onClick={() =>
+                    patchParams({ limit: String(Math.min(fullModel.nodes.length, limit * 2)) })
+                  }
+                >
+                  Show more ({omitted} hidden)
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* stage */}
+      <div
+        ref={chartStage}
+        className={"studio-stage" + (selectedPid ? " has-inspector" : "")}
+        style={{ flex: 1, minHeight: 0, position: "relative" }}
+      >
+        {exportError && (
+          <div
+            className="notice notice-error no-print"
+            role="alert"
+            style={{ position: "absolute", top: 90, left: 16, zIndex: 20 }}
+          >
+            {exportError}
+          </div>
+        )}
+        {view === "grid" && (
+          <PeopleGrid
+            persons={
+              params.get("generation") != null && personIndex.size
+                ? (persons ?? []).filter(
+                    (p) => personIndex.get(p.pid)?.generation === Number(params.get("generation")),
+                  )
+                : (persons ?? [])
+            }
+            selectedPid={selectedPid}
+            onSelect={selectPid}
+            onFocus={focusTree}
+          />
+        )}
+
+        {asList && (
+          <div className="chart-record-list">
+            <h2>People in this chart</h2>
+            <ul>
+              {model.nodes.map((n) => (
+                <li key={n.id}>
+                  <button onClick={() => selectPid(n.id)}>{n.name}</button>
+                  <span>
+                    {[n.id, n.dob, n.sub !== n.id ? n.sub : null].filter(Boolean).join(" · ")}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {CANVAS_VIEWS.has(view) && !asList && (
+          <FamilyCanvas
+            model={model}
+            dir={dir}
+            selectedId={selectedPid}
+            onSelect={selectPid}
+            onFocus={reRoot}
+            onRelate={relate}
+            focusSet={pathFocus}
+            exportName={exportName}
+            layoutMode={
+              (view === "tree" || view === "pedigree") && prefs.treeLayout === "enhanced"
+                ? "binary"
+                : "dagre"
+            }
+            ancestorMode={view === "pedigree"}
+          />
+        )}
+
+        {view === "fan" && (
+          <Suspense
+            fallback={
+              <div style={{ padding: 40, color: "var(--color-muted)" }}>Loading fan chart…</div>
+            }
+          >
+            {pedQ.data ? (
+              <FanChart
+                root={pedQ.data}
+                colorBy={prefs.colorBy}
+                personIndex={personIndex}
+                onSelect={selectPid}
+                onFocus={focusPed}
+              />
+            ) : (
+              <EmptyState
+                icon="fan"
+                title="Pick someone to root the fan"
+                description="Search with ⌘K or open the pedigree view and double-click a person."
+              />
+            )}
+          </Suspense>
+        )}
+
+        {view === "sunburst" && (
+          <Suspense
+            fallback={
+              <div style={{ padding: 40, color: "var(--color-muted)" }}>Loading sunburst…</div>
+            }
+          >
+            {treeQ.data ? (
+              <Sunburst
+                root={treeQ.data}
+                colorBy={prefs.colorBy}
+                personIndex={personIndex}
+                onSelect={selectPid}
+                onFocus={focusTree}
+              />
+            ) : (
+              <EmptyState
+                icon="sunburst"
+                title="Pick someone to root the sunburst"
+                description="Search with ⌘K or open the tree view and double-click a person."
+              />
+            )}
+          </Suspense>
+        )}
+
+        {view === "clusters" && (
+          <Suspense
+            fallback={
+              <div style={{ padding: 40, color: "var(--color-muted)" }}>Loading family galaxy…</div>
+            }
+          >
+            {clustersQ.data?.length ? (
+              <ClusterGalaxy
+                clusters={clustersQ.data}
+                onSelectCluster={onSelectCluster}
+                personNames={personNames}
+              />
+            ) : (
+              <EmptyState
+                icon="clusters"
+                title="No families to show"
+                description="Import a workbook or add people to see the family galaxy."
+              />
+            )}
+          </Suspense>
+        )}
+
+        {relQ.data && pathA && pathB && (
+          <div
+            className="panel scale-in"
+            style={{
+              position: "absolute",
+              top: 90,
+              left: 14,
+              zIndex: 12,
+              padding: "10px 16px",
+              maxWidth: "min(360px, calc(100% - 28px))",
+            }}
+          >
+            <div
+              style={{
+                fontSize: 12,
+                color: "var(--color-muted)",
+                display: "flex",
+                justifyContent: "space-between",
+                gap: 8,
+              }}
+            >
+              <span>
+                {personMap.get(pathB)?.name ?? pathB} is {personMap.get(pathA)?.name ?? pathA}
+                's
+              </span>
+              <button
+                className="icon-btn"
+                style={{ width: 20, height: 20, flexShrink: 0 }}
+                onClick={() => patchParams({ path: "" })}
+                title="Clear"
+              >
+                <Icon name="close" size={12} />
+              </button>
+            </div>
+            {relQ.data.found ? (
+              <>
+                <div
+                  style={{
+                    fontSize: 20,
+                    fontWeight: 800,
+                    color: "var(--color-primary)",
+                    marginTop: 2,
+                    textTransform: "capitalize",
+                  }}
+                >
+                  {relQ.data.label}
+                </div>
+                <div style={{ fontSize: 11, color: "var(--color-faint)", marginTop: 4 }}>
+                  {pathPids.length} people on the path
+                </div>
+              </>
+            ) : (
+              <div style={{ fontSize: 13, color: "var(--color-muted)", marginTop: 4 }}>
+                No known relationship found.
+              </div>
+            )}
+          </div>
+        )}
+
+        {selectedPid && (
+          <Inspector
+            pid={selectedPid}
+            creating={false}
+            onClose={() => {
+              setSelectedPid(null);
+            }}
+            onSelectPid={selectPid}
+            onFocusTree={focusTree}
+            onFocusPedigree={focusPed}
+          />
+        )}
+      </div>
+
+      {/* hint bar + legend */}
+      <div
+        className="studio-hints no-print"
+        style={{
+          position: "absolute",
+          bottom: 12,
+          left: 0,
+          right: 0,
+          display: "flex",
+          justifyContent: "center",
+          zIndex: 10,
+          pointerEvents: "none",
+        }}
+      >
+        <div
+          className="panel"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+            padding: "6px 14px",
+            fontSize: 12,
+            color: "var(--color-muted)",
+            pointerEvents: "auto",
+            flexWrap: "wrap",
+            justifyContent: "center",
+          }}
+        >
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+            {prefs.colorBy === "gender" &&
+              (
+                [
+                  ["Male", "var(--color-male)"],
+                  ["Female", "var(--color-female)"],
+                  ["Unknown", "var(--color-unknown)"],
+                ] as const
+              ).map(([label, color]) => (
+                <span key={label} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                  <span style={{ width: 8, height: 8, borderRadius: "50%", background: color }} />
+                  {label}
+                </span>
+              ))}
+            {prefs.colorBy !== "gender" && (
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                Colored by{" "}
+                <strong style={{ color: "var(--color-text)", textTransform: "capitalize" }}>
+                  {prefs.colorBy}
+                </strong>{" "}
+                — see legend
+              </span>
+            )}
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+              <span
+                style={{
+                  width: 8,
+                  height: 3,
+                  borderRadius: 2,
+                  background: "var(--color-good)",
+                }}
+              />
+              Living
+            </span>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+              <span
+                style={{
+                  width: 8,
+                  height: 3,
+                  borderRadius: 2,
+                  background: "var(--color-bad)",
+                }}
+              />
+              Deceased
+            </span>
+          </span>
+          <span style={{ width: 1, height: 14, background: "var(--color-border)" }} />
+          <span>{hint}</span>
+          <span style={{ width: 1, height: 14, background: "var(--color-border)" }} />
+          <span>
+            <span className="kbd">1–7</span> views · <span className="kbd">esc</span> close ·{" "}
+            <span className="kbd">?</span> help
+          </span>
+        </div>
       </div>
     </div>
   );
 }
+
+/* ---------------------------------------------------------------- */
 
 function RootChip({
   person,
@@ -1165,7 +1065,7 @@ function RootChip({
   return (
     <div
       ref={ref}
-      className="panel"
+      className="panel root-chip"
       style={{
         position: "relative",
         display: "flex",
@@ -1229,7 +1129,7 @@ function RootChip({
       </HoverTip>
       {open && (
         <div
-          className="panel scale-in"
+          className="panel scale-in root-picker"
           style={{
             position: "absolute",
             top: "calc(100% + 8px)",

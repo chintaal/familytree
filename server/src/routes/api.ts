@@ -4,6 +4,9 @@ import { change } from "../services/history.ts";
 import { personInput, validatePerson } from "../services/validation.ts";
 import { setPrimarySpouse } from "../services/marriages.ts";
 import { transfers } from "./transfers.ts";
+import { customFieldRoutes } from "./custom-fields.ts";
+import { photoRoutes } from "./photos.ts";
+import { lifeRecordRoutes } from "./life-records.ts";
 import { citationRoutes } from "./citations.ts";
 import { z } from "zod";
 import type { Person, PersonView, MarriageRow } from "@ft/shared";
@@ -44,6 +47,9 @@ function invalidateAll(): void {
 }
 
 api.route("/", citationRoutes(invalidateAll));
+api.route("/", customFieldRoutes(invalidateAll));
+api.route("/", lifeRecordRoutes(invalidateAll));
+api.route("/",photoRoutes(invalidateAll));
 
 function enrichPerson(pv: Omit<PersonView, "generation" | "clusterId">): PersonView {
   const derived = getDerived();

@@ -51,10 +51,13 @@ export function ClusterGalaxy({ clusters, onSelectCluster, personNames }: Props)
   return (
     <div style={{ width: "100%", height: "100%", overflow: "auto", position: "relative" }}>
       <svg
+        data-family-chart="true"
+        role="group"
+        aria-label="Connected families"
         viewBox={`0 0 ${size} ${size}`}
         width="100%"
         height="100%"
-        style={{ display: "block", minHeight: 480 }}
+        style={{ display: "block" }}
       >
         {packed.map((node) => {
           const d = node.data as unknown as PackDatum;
@@ -65,6 +68,16 @@ export function ClusterGalaxy({ clusters, onSelectCluster, personNames }: Props)
           return (
             <g
               key={d.id}
+              tabIndex={0}
+              role="button"
+              aria-label={label + ", " + d.size + " people"}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  if (isTiny) setTinyOpen(true);
+                  else onSelectCluster(d.cluster!.id);
+                }
+              }}
               transform={`translate(${node.x},${node.y})`}
               style={{ cursor: "pointer" }}
               onClick={() => (isTiny ? setTinyOpen(true) : onSelectCluster(d.cluster!.id))}

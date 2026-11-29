@@ -309,6 +309,42 @@ export interface MergePlan {
   target: Person;
   source: Person;
   merged: Person;
-  conflicts: { field: string; target: unknown; source: unknown }[];
+  conflicts: { field: string; label?: string; target: unknown; source: unknown }[];
   references: number;
+}
+
+export type * from "./records.ts";
+
+export interface RestorePersonDiff {
+  pid: string;
+  name: string;
+  action: "Add" | "Remove" | "Change";
+  fields: { label: string; current: string; restored: string }[];
+}
+
+export interface RestorePreview {
+  id: number;
+  token: string;
+  tables: { table: string; add: number; remove: number; change: number }[];
+  people: RestorePersonDiff[];
+  personUndo: {
+    pid: string;
+    fields: { label: string; current: string; previous: string }[];
+  } | null;
+  personReason: string;
+}
+
+export interface PrivateCopyPreview {
+  token: string;
+  rows: { name: string; birthYear: string }[];
+  excluded: number;
+  omitted: string[];
+}
+
+export type { Album, Photo, PhotoDetails, PhotoRect, PhotoTag, Portrait } from "./media.ts";
+
+export type ImportTarget = Exclude<keyof Person, "spousePid">;
+export interface ImportColumns {
+  columns: { label: string; suggested: ImportTarget | null }[];
+  targets: { key: ImportTarget; label: string }[];
 }

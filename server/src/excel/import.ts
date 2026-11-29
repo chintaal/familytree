@@ -1,6 +1,6 @@
 import * as XLSX from "xlsx";
 import { z } from "zod";
-import type { ImportReport, Person } from "@ft/shared";
+import type { ImportColumns, ImportReport, ImportTarget, Person } from "@ft/shared";
 import { MAX_UPLOAD_BYTES } from "../config.ts";
 import {
   HEADERS,
@@ -44,13 +44,7 @@ export function dateValue(value: unknown, date1904 = false, isDate = true): stri
   return norm(value) || null;
 }
 
-/** Parsing is side-effect free; both preview and commit use exactly the same parser. */
-export function parseWorkbook(
-  bytes: Uint8Array,
-  filename: string,
-  update?: { existingPids: ReadonlySet<string> },
-): ParsedImport {
-  const start = Date.now();
+function readFamilyTable(bytes: Uint8Array, filename: string) {
   if (!bytes.length) throw new Error("The selected file is empty");
   if (bytes.length > MAX_UPLOAD_BYTES) throw new Error("File exceeds the 25 MB limit");
   const csv = /\.csv$/i.test(filename);
@@ -79,7 +73,54 @@ export function parseWorkbook(
     );
   }
   if (rows.length < 2) throw new Error("Family table has no rows");
-  const idx = resolveHeaders(rows[0]);
+  return { csv, wb, ws, rows };
+}
+
+const targets = (Object.keys(HEADERS) as Field[]).filter(
+  (key): key is ImportTarget => key !== "marriages" && key !== "spousePid",
+);
+
+export function inspectImportColumns(bytes: Uint8Array, filename: string): ImportColumns {
+  const { rows } = readFamilyTable(bytes, filename);
+  // Apply canonical-before-alias priority across the full row. Ambiguous headers
+  // remain unassigned so the editor can choose the intended column explicitly.
+  let suggested: Partial<Record<Field, number>> = {};
+  try {
+    suggested = resolveHeaders(rows[0]);
+  } catch {
+    /* explicit review can resolve ambiguity */
+  }
+  return {
+    columns: rows[0].map((label, index) => ({
+      label: norm(label) || `Column ${index + 1}`,
+      suggested: targets.find((key) => suggested[key] === index) ?? null,
+    })),
+    targets: targets.map((key) => ({ key, label: HEADERS[key] })),
+  };
+}
+
+/** Parsing is side-effect free; preview and commit use the same mapped column indices. */
+export function parseWorkbook(
+  bytes: Uint8Array,
+  filename: string,
+  update?: { existingPids: ReadonlySet<string>; mapping?: (string | null)[] },
+): ParsedImport {
+  const start = Date.now();
+  const { csv, wb, ws, rows } = readFamilyTable(bytes, filename);
+  const mapping = update?.mapping;
+  const idx: Partial<Record<Field, number>> = mapping ? {} : resolveHeaders(rows[0]);
+  if (mapping) {
+    if (mapping.length !== rows[0].length)
+      throw new Error("Map each source column or choose Skip.");
+    for (const [index, key] of mapping.entries()) {
+      if (key === null) continue;
+      if (!targets.includes(key as ImportTarget) || rows[0][index] === CSV_MARKER)
+        throw new Error("Choose a supported person field for each data column.");
+      const field = key as ImportTarget;
+      if (idx[field] !== undefined) throw new Error(`Multiple columns map to ${HEADERS[field]}.`);
+      idx[field] = index;
+    }
+  }
   if (idx.name === undefined) throw new Error('Could not find a "Name" column in the family table');
   if (idx.pid === undefined)
     throw new Error('Could not find a "Person ID" column in the family table');

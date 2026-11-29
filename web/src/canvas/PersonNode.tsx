@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useState } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { formatDate, formatDeath } from "../lib/format.ts";
 import { resolveTint } from "../lib/colors.ts";
@@ -6,6 +6,7 @@ import type { PersonNodeData } from "./layout.ts";
 
 function PersonNodeBase({ data }: NodeProps) {
   const d = data as PersonNodeData;
+  const [failedUrl, setFailedUrl] = useState<string>();
   const tint = resolveTint(d.colorBy ?? "gender", {
     gender: d.gender,
     alive: d.alive,
@@ -28,7 +29,19 @@ function PersonNodeBase({ data }: NodeProps) {
         ["--node-tint" as string]: tint,
       }}
     >
-      <div className="rf-card__name">{d.name}</div>
+      <div className="rf-card__name" title={d.name}>
+        {d.portraitUrl && failedUrl !== d.portraitUrl && (
+          <img
+            className="rf-card__portrait"
+            src={d.portraitUrl}
+            alt=""
+            decoding="async"
+            draggable={false}
+            onError={() => setFailedUrl(d.portraitUrl)}
+          />
+        )}
+        <span>{d.name}</span>
+      </div>
       <div className="rf-card__meta">
         {d.showSubtitle && d.sub && <div className="rf-card__sub">{d.sub}</div>}
         {d.showDates && (

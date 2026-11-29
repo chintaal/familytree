@@ -39,8 +39,9 @@ export async function exportStage(
     canvas.dispatchEvent(new CustomEvent("ft-export-chart", { detail: { print, name } }));
     return;
   }
-  const svg = root.querySelector<SVGSVGElement>("svg");
-  const target = svg?.parentElement ?? root;
+  const svg = root.querySelector<SVGSVGElement>("svg[data-family-chart]");
+  if (!svg) throw new Error("Choose a chart with recorded people first.");
+  const target = svg.parentElement ?? root;
   const bg =
     getComputedStyle(document.documentElement).getPropertyValue("--color-bg").trim() || "#fff";
   const url = await toPng(target, {
@@ -49,4 +50,19 @@ export async function exportStage(
     filter: (node) => !(node instanceof HTMLElement && node.classList.contains("no-print")),
   });
   await deliverChart(url, name, print);
+}
+
+export async function exportVector(root: HTMLElement | null, name: string, tile = false) {
+  if (!root) return;
+  const canvas = root.querySelector<HTMLElement>(".ft-chart-canvas");
+  if (canvas) {
+    canvas.dispatchEvent(new CustomEvent("ft-vector-chart", { detail: { name, tile } }));
+    return;
+  }
+  const source = root.querySelector<SVGSVGElement>("svg[data-family-chart]");
+  if (!source) throw new Error("Choose a chart with recorded people first.");
+  const { standaloneVector, saveVector, printTiles } = await import("./chartVector.ts");
+  const svg = standaloneVector(source);
+  if (tile) printTiles(svg, name);
+  else saveVector(svg, name);
 }

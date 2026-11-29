@@ -69,7 +69,7 @@ export function QualityPage() {
         Gaps and inconsistencies found in your family data — click any ID to fix it.
       </p>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+      <div className="analytics-grid">
         <Section title="Missing date of birth" count={data.missingDob.length}>
           <PidList pids={data.missingDob} />
         </Section>

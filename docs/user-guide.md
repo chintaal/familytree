@@ -98,11 +98,18 @@ view starts from.
 
 On Graph, Tree, and Pedigree, use the zoom and fit controls to reframe the
 canvas. Click a node to inspect it, or select one person and `Shift`-click
-another to compare them. In **View**, change node size, colors, spacing, and
-legend visibility. Tree and Pedigree also offer generation depth and layout
-controls. These visual settings don't edit family records.
+another to compare them. To put a photograph on someone’s tree card, open
+their profile, find the image under **Photos & documents**, and choose **Use as
+portrait**. Names remain visible for people without a portrait.
 
-Use **PNG** to download a visual chart or the toolbar's **Print / PDF** to
+Open **Settings** in the chart toolbar, or **Chart settings** from the main
+navigation. **Person cards** controls portraits, names’ supporting details,
+size and color; **Canvas** controls the legend, grid, minimap and lineage
+highlighting; **Layout** controls spacing and tree depth. These preferences
+are saved in this browser. Turning portraits off does not change anyone’s
+profile photograph.
+
+Open **Export** and choose **Download PNG** for a visual chart or **Print / PDF** to
 open the browser print dialog, where you can select **Save as PDF** if
 available. Inspect the output before sharing it. A Studio URL can reopen the
 same view or focus on the same person in the **same family database**; it
@@ -138,12 +145,12 @@ removal (the difference in generations).
 
 ## Undo and backups
 
-| Situation                                                                            | What to use                                                                                                                                                                                                                             |
-| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| You just confirmed the wrong import                                                  | Choose **Undo import** on the success panel before making any more edits.                                                                                                                                                               |
-| You need to undo a recent edit, deletion, merge, or import                           | In **History → Recent changes**, find the entry and choose **Restore before**. This restores the _whole family_ to before that entry, replacing later edits too. The restore is itself recorded. History retains the latest 25 changes. |
-| You need a durable copy, a move to another machine, or recovery after a disk failure | In **History → Complete backups**, choose **Create backup** and download the resulting SQLite file. Store it somewhere separate and private. See [restore a complete backup](operations.md#restore-a-complete-backup).                  |
-| You want a spreadsheet or a file for another genealogy app                           | Use **Import → Export** and pick XLSM, XLSX, CSV, or GEDCOM. These files are **not** complete backups. They omit attachment files, citations, saved place coordinates, and history.                                                     |
+| Situation                                                                            | What to use                                                                                                                                                                                                                                                                                                            |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| You just confirmed the wrong import                                                  | Choose **Undo import** on the success panel before making any more edits.                                                                                                                                                                                                                                              |
+| You need to undo a recent edit, deletion, merge, or import                           | In **History → Recent changes**, find the entry and choose **Review restore**. Review the row counts, then choose **Restore entire family** or **Restore just this profile edit** when offered. Whole-family recovery replaces later edits too. The restore is itself recorded. History retains the latest 25 changes. |
+| You need a durable copy, a move to another machine, or recovery after a disk failure | In **History → Complete backups**, choose **Create backup** and download the resulting SQLite file. Store it somewhere separate and private. See [restore a complete backup](operations.md#restore-a-complete-backup).                                                                                                 |
+| You want a spreadsheet or a file for another genealogy app                           | Use **Import → Export** and pick XLSM, XLSX, CSV, or GEDCOM. These files are **not** complete backups. They omit attachment files, citations, saved place coordinates, and history.                                                                                                                                    |
 
 Charts, spreadsheets, calendars, and backups can all expose private details
 about living relatives. Review and share only what the recipient needs.

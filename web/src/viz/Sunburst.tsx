@@ -91,10 +91,13 @@ export function Sunburst({ root, colorBy, personIndex, onSelect, onFocus }: Prop
         ))}
       </div>
       <svg
+        data-family-chart="true"
+        role="group"
+        aria-label="Descendant sunburst"
         viewBox={`${-size / 2} ${-size / 2} ${size} ${size}`}
         width="100%"
         height="100%"
-        style={{ display: "block", minHeight: 480 }}
+        style={{ display: "block" }}
       >
         <g>
           <circle
@@ -134,6 +137,16 @@ export function Sunburst({ root, colorBy, personIndex, onSelect, onFocus }: Prop
             return (
               <g key={d.data.pid}>
                 <path
+                  tabIndex={0}
+                  role="button"
+                  aria-label={d.data.name}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onSelect?.(d.data.pid);
+                      setFocusPid(d.data.pid);
+                    }
+                  }}
                   d={arcGen(d) ?? undefined}
                   fill={fill}
                   stroke="var(--color-bg)"

@@ -10,6 +10,7 @@ export type ColorBy = "gender" | "family" | "generation" | "side" | "living";
 export interface ViewPrefs {
   nodeSize: NodeSize;
   showDates: boolean;
+  showPortraits: boolean;
   showSubtitle: boolean;
   showMinimap: boolean;
   showGrid: boolean;
@@ -42,6 +43,7 @@ export const NODE_SIZES: Record<NodeSize, { w: number; h: number }> = {
 export const DEFAULT_VIEW_PREFS: ViewPrefs = {
   nodeSize: "normal",
   showDates: true,
+  showPortraits: true,
   showSubtitle: true,
   showMinimap: true,
   showGrid: true,
@@ -62,7 +64,38 @@ function loadPrefs(): ViewPrefs {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_VIEW_PREFS;
-    return { ...DEFAULT_VIEW_PREFS, ...JSON.parse(raw) };
+    const stored = JSON.parse(raw);
+    const defaults = DEFAULT_VIEW_PREFS;
+    const prefs = { ...defaults };
+    for (const [key, value] of Object.entries(defaults)) {
+      if (typeof value === "boolean" && typeof stored?.[key] === "boolean") {
+        Object.assign(prefs, { [key]: stored[key] });
+      }
+    }
+    for (const [key, options] of Object.entries({
+      nodeSize: Object.keys(NODE_SIZES),
+      colorBy: ["gender", "family", "generation", "side", "living"],
+      treeLayout: ["classic", "enhanced"],
+      treeArc: ["90", "180", "270", "360"],
+    })) {
+      if (options.includes(stored?.[key])) Object.assign(prefs, { [key]: stored[key] });
+    }
+    for (const [key, [min, max]] of Object.entries({
+      spacing: [0.75, 1.5],
+      treeDepth: [2, 8],
+      branchGap: [0, 2],
+    })) {
+      const n = stored?.[key];
+      if (
+        Number.isFinite(n) &&
+        n >= min &&
+        n <= max &&
+        (key !== "treeDepth" || Number.isInteger(n))
+      ) {
+        Object.assign(prefs, { [key]: n });
+      }
+    }
+    return prefs;
   } catch {
     return DEFAULT_VIEW_PREFS;
   }
@@ -72,7 +105,11 @@ export function useViewPrefsState() {
   const [prefs, setPrefsState] = useState<ViewPrefs>(loadPrefs);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
+    } catch {
+      // Preferences still apply for this session when browser storage is unavailable.
+    }
   }, [prefs]);
 
   const setPrefs = useCallback((patch: Partial<ViewPrefs>) => {

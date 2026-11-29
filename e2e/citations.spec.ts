@@ -44,17 +44,18 @@ test("profile creates, edits, reuses and removes evidence, and History restores 
   await page.getByRole("button", { name: "Add citation", ...exact }).click();
   await page.getByLabel("Citation source").selectOption({ label: "Local register" });
   await page.getByRole("button", { name: "Save citation", ...exact }).click();
-  await expect(page.getByText("Father link: Register Parent", exact)).toBeVisible();
+  const citation = page.getByRole("article").getByText("Father link: Register Parent", exact);
+  await expect(citation).toBeVisible();
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Remove citation", ...exact }).click();
   await expect(page.getByText("No citations recorded yet.", exact)).toBeVisible();
   await page.goto("/history");
-  page.once("dialog", (dialog) => dialog.accept());
   await page
-    .getByRole("button", { name: "Restore before", ...exact })
+    .getByRole("button", { name: "Review restore", ...exact })
     .first()
     .click();
+  await page.getByRole("button", { name: "Restore entire family", ...exact }).click();
   await expect(page.getByRole("status")).toContainText("Family state restored");
   await page.goto(`/person/${child.pid}`);
-  await expect(page.getByText("Father link: Register Parent", exact)).toBeVisible();
+  await expect(citation).toBeVisible();
 });

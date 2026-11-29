@@ -16,6 +16,8 @@ import {
   type Edge,
 } from "@xyflow/react";
 import { deliverChart } from "../lib/chartExport.ts";
+import { useQuery } from "@tanstack/react-query";
+import { photoApi } from "../lib/api.ts";
 import { toPng } from "html-to-image";
 import { ImageDown } from "lucide-react";
 import { PersonNode } from "./PersonNode.tsx";
@@ -72,6 +74,21 @@ function Inner({
   const rf = useReactFlow();
   const wrapRef = useRef<HTMLDivElement>(null);
   const { prefs, nodeDims } = useViewPrefsOrDefault();
+  const { data: portraits } = useQuery({
+    queryKey: ["chart-portraits"],
+    queryFn: photoApi.chartPortraits,
+    enabled: prefs.showPortraits && model.nodes.length > 0,
+  });
+  const portraitUrls = useMemo(
+    () =>
+      new Map(
+        (prefs.showPortraits ? (portraits ?? []) : []).map(({ pid, portrait }) => [
+          pid,
+          photoApi.portraitUrl(pid, portrait),
+        ]),
+      ),
+    [prefs.showPortraits, portraits],
+  );
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
 
@@ -197,6 +214,7 @@ function Inner({
       ns.map((n) => ({
         ...n,
         selected: n.id === selectedId,
+        data: { ...n.data, portraitUrl: portraitUrls.get(n.id) },
         className: dimSet && !dimSet.nodes.has(n.id) ? "ft-dim" : undefined,
       })),
     );
@@ -213,7 +231,7 @@ function Inner({
         return { ...e, className: "ft-dim" };
       }),
     );
-  }, [selectedId, dimSet, laid, setNodes, setEdges]);
+  }, [selectedId, dimSet, laid, setNodes, setEdges, portraitUrls]);
 
   const [exportError, setExportError] = useState<string | null>(null);
   const exportPng = useCallback(
@@ -221,10 +239,15 @@ function Inner({
       setExportError(null);
       const viewport = wrapRef.current?.querySelector<HTMLElement>(".react-flow__viewport");
       if (!viewport) return;
-      const bounds = getNodesBounds(rf.getNodes());
+      const chartNodes = rf.getNodes();
+      if (!chartNodes.length) {
+        setExportError("Choose a chart with at least one person.");
+        return;
+      }
+      const bounds = getNodesBounds(chartNodes);
       const width = Math.min(Math.ceil(bounds.width) + 120, 4096);
       const height = Math.min(Math.ceil(bounds.height) + 120, 4096);
-      const vp = getViewportForBounds(bounds, width, height, 0.05, 2, 0.06);
+      const vp = getViewportForBounds(bounds, width, height, 0, 2, 0.06);
       const bg =
         getComputedStyle(document.documentElement).getPropertyValue("--color-bg").trim() ||
         "#ffffff";
@@ -252,6 +275,25 @@ function Inner({
     element?.addEventListener("ft-export-chart", handle);
     return () => element?.removeEventListener("ft-export-chart", handle);
   }, [exportPng]);
+
+  useEffect(() => {
+    const canvas = wrapRef.current;
+    if (!canvas) return;
+    const handle = async (e: Event) => {
+      const { tile, name } = (e as CustomEvent<{ tile: boolean; name: string }>).detail;
+      try {
+        setExportError(null);
+        const { canvasVector, printTiles, saveVector } = await import("../lib/chartVector.ts");
+        const svg = await canvasVector(rf.getNodes(), canvas, name);
+        if (tile) printTiles(svg, name);
+        else saveVector(svg, name);
+      } catch (err) {
+        setExportError(err instanceof Error ? err.message : "Export failed");
+      }
+    };
+    canvas.addEventListener("ft-vector-chart", handle);
+    return () => canvas.removeEventListener("ft-vector-chart", handle);
+  }, [rf]);
 
   const animated = model.nodes.length <= ANIMATE_NODE_LIMIT;
 

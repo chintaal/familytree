@@ -39,7 +39,10 @@ function cite(pid: string, input: Omit<CitationInput, "locator" | "note">) {
 const history = () => json<HistoryEntry[]>(call("/history"));
 async function undoLast() {
   const [last] = await history();
-  await json(call(`/history/${last.id}/restore`, "POST", { confirm: true }));
+  const { token } = await json<{ token: string }>(call(`/history/${last.id}/preview`));
+  await json(
+    call(`/history/${last.id}/restore`, "POST", { confirm: true, token, scope: "family" }),
+  );
 }
 
 test("sources are reusable; editing, unlinking attachments, and citation removal are undoable", async () => {

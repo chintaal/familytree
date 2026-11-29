@@ -15,6 +15,7 @@ export interface PersonNodeData extends FNode {
   nodeH: number;
   showDates: boolean;
   showSubtitle: boolean;
+  portraitUrl?: string;
   colorBy?: ColorBy;
   maxGeneration?: number;
   [key: string]: unknown;

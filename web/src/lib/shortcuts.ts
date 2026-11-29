@@ -59,7 +59,7 @@ export function getShortcuts(): ShortcutEntry[] {
  * matching registered handler wins so page-specific bindings can shadow nothing global. */
 export function installShortcutListener(): () => void {
   const onKey = (e: KeyboardEvent) => {
-    if (isTypingTarget(e.target)) return;
+    if (isTypingTarget(e.target) || document.querySelector("dialog[open]")) return;
     if (e.metaKey || e.ctrlKey) return; // never hijack browser/OS chords
     const id = eventKeyId(e);
     for (const entry of registry.values()) {

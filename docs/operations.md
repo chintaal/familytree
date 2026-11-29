@@ -50,6 +50,15 @@ make the app look empty because it opens a different file. For another database
 or for practice restores, prefer an explicit absolute path and verify the
 destination before any write.
 
+## Review a change before restoring it
+
+In **History → Recent changes**, select **Review restore**. The preview compares the current family with the snapshot immediately before that change. For each affected table, **Add**, **Remove** and **Change** count rows in the direction the restore will apply. Expand **Affected people** to read up to 25 affected PIDs and the current and restored values for changes to built-in fields. Original attachment content is kept in the blob store. The preview counts changes to its catalog references.
+
+- **Restore entire family** reinstates the selected before-state, including changes to other people since then. This is also how to recover deleted people, relationships, sources or a replaced family.
+- **Restore just this profile edit** appears when the selected change affected one existing person's simple fields. Review each current and previous value. Eligible fields are name, gender, branch, living or identity status, sibling number, sort order and comment. The operation updates just those columns and keeps later edits to other fields or people.
+- The individual option requires the current affected values to match the result of that edit. A change involving a linked record, cited claim, multiple people, or a later import, whole-family restoration, merge or deletion can require whole-family recovery. The preview explains why.
+- A write or server restart invalidates a review. Reopen **Review restore** to see the current differences. Both restore actions create a new undoable history entry. Changes beyond the retained 25 entries require a backup.
+
 ## Create and keep backups
 
 1. While the app is running, open **History → Complete backups** and choose

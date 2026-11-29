@@ -1,133 +1,292 @@
-import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useDeferredValue, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { SlidersHorizontal, Search, ArrowDown, ArrowUp, X } from "lucide-react";
 import { QueryError } from "../components/QueryState.tsx";
+import { Modal } from "../components/Modal.tsx";
 import { api } from "../lib/api.ts";
-import { genderColor, genderLabel } from "../lib/format.ts";
-import { IconLabel, PageHeading } from "../components/icons.tsx";
 import { PersonContextMenu } from "../components/PersonContextMenu.tsx";
 import { personUrl } from "../lib/links.ts";
+import { baseColumns, directoryFields, directoryRows } from "../lib/directory.ts";
 
+const DEFAULT_COLUMNS = "dob,place,whoseSide,alive";
+const PAGE_SIZE = 50;
 export function DataGridPage() {
-  const navigate = useNavigate();
-  const [filter, setFilter] = useState("");
-  const peopleQuery = useQuery({ queryKey: ["persons-all"], queryFn: () => api.persons() });
-
-  const { data: people } = peopleQuery;
-
-  const rows = useMemo(() => {
-    const f = filter.trim().toLowerCase();
-    const list = people ?? [];
-    if (!f) return list;
-    return list.filter(
-      (p) =>
-        p.name.toLowerCase().includes(f) ||
-        p.pid.toLowerCase().includes(f) ||
-        (p.place ?? "").toLowerCase().includes(f),
+  const [params, setParams] = useSearchParams();
+  const [config, setConfig] = useState(false);
+  const patch = (changes: Record<string, string>, resetPage = true) =>
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        if (resetPage) next.delete("page");
+        for (const [k, v] of Object.entries(changes)) {
+          if (v || k === "columns") next.set(k, v);
+          else next.delete(k);
+        }
+        return next;
+      },
+      { replace: true },
     );
-  }, [people, filter]);
-
-  return (
-    <div
-      style={{ display: "flex", flexDirection: "column", gap: 14, height: "calc(100vh - 90px)" }}
+  const search = params.get("q") ?? "";
+  const q = useDeferredValue(search.trim());
+  const people = useQuery({ queryKey: ["persons-all"], queryFn: () => api.persons() });
+  const matching = useQuery({
+    queryKey: ["directory-search", q],
+    queryFn: () => api.persons({ q, limit: 50000 }),
+    enabled: !!q,
+  });
+  const defs = useQuery({ queryKey: ["field-catalog"], queryFn: api.fieldCatalog });
+  const columns = useMemo(
+    () => [
+      ...baseColumns,
+      ...(defs.data ?? []).map((d) => ({ id: "custom." + d.id, name: d.name })),
+    ],
+    [defs.data],
+  );
+  const visible = (params.get("columns") ?? DEFAULT_COLUMNS)
+    .split(",")
+    .filter((c) => columns.some((d) => d.id === c));
+  const customNeeded = [...visible, params.get("field") ?? "", params.get("sort") ?? ""].some((c) =>
+    c.startsWith("custom."),
+  );
+  const values = useQuery({
+    queryKey: ["directory-values"],
+    queryFn: api.fieldValues,
+    enabled: customNeeded,
+  });
+  const cell = useMemo(
+    () => directoryFields(defs.data ?? [], values.data ?? []),
+    [defs.data, values.data],
+  );
+  const rows = useMemo(
+    () =>
+      directoryRows(
+        people.data ?? [],
+        cell,
+        {
+          search: q,
+          status: params.get("status") ?? "",
+          sort: params.get("sort") || "name",
+          descending: params.get("dir") === "desc",
+          field: params.get("field") ?? "",
+          match: params.get("match") ?? "",
+          missing: params.get("missing") === "1",
+        },
+        new Set(matching.data?.map((p) => p.pid)),
+      ),
+    [people.data, cell, q, params, matching.data],
+  );
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const page = Math.max(1, Math.min(pages, Number.parseInt(params.get("page") ?? "1", 10) || 1));
+  const field = params.get("field") ?? "";
+  const sort = params.get("sort") || "name";
+  const desc = params.get("dir") === "desc";
+  const sortButton = (id: string, label: string) => (
+    <th
+      scope="col"
+      key={id}
+      aria-sort={sort === id ? (desc ? "descending" : "ascending") : undefined}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <PageHeading name="people">All People</PageHeading>
-        <span className="chip">{rows.length}</span>
-        <input
+      <button onClick={() => patch({ sort: id, dir: sort === id && !desc ? "desc" : "" })}>
+        {label}
+        {sort === id && (desc ? <ArrowDown size={13} /> : <ArrowUp size={13} />)}
+      </button>
+    </th>
+  );
+  const failed = [people, defs, values, matching].find(
+    (r) => r.isError && (r !== values || customNeeded) && (r !== matching || q),
+  );
+  return (
+    <div className="directory-page">
+      <div className="directory-heading">
+        <h1>People</h1>
+        <span className="chip">{people.data?.length.toLocaleString() ?? "…"} records</span>
+      </div>
+      <div className="directory-controls">
+        <label className="directory-search">
+          <Search size={17} />
+          <input
+            aria-label="Search directory"
+            placeholder="Name, ID, place or branch"
+            value={search}
+            onChange={(e) => patch({ q: e.target.value })}
+          />
+        </label>
+        <select
           className="input"
-          style={{ maxWidth: 280, marginLeft: 12 }}
-          placeholder="Filter by name, ID or place…"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        />
-        <button
-          className="btn btn-primary"
-          style={{ marginLeft: "auto" }}
-          onClick={() => navigate("/?new=1")}
+          aria-label="Living status filter"
+          value={params.get("status") ?? ""}
+          onChange={(e) => patch({ status: e.target.value })}
         >
-          <IconLabel name="add" size={15}>
-            Add person
-          </IconLabel>
+          <option value="">All statuses</option>
+          <option value="living">Living</option>
+          <option value="deceased">Deceased</option>
+          <option value="unknown">Unknown</option>
+        </select>
+        <button className="btn" onClick={() => setConfig(true)}>
+          <SlidersHorizontal size={16} /> Columns & filters
         </button>
       </div>
-
-      {peopleQuery.isError && (
-        <QueryError error={peopleQuery.error} retry={() => peopleQuery.refetch()} />
-      )}
-      {peopleQuery.isPending && <p role="status">Loading people…</p>}
-      {!peopleQuery.isPending && !peopleQuery.isError && rows.length === 0 && (
-        <p className="muted">
-          {filter
-            ? "No people match this search."
-            : "Add a person or import your family to get started."}
-        </p>
-      )}
-      <div className="card" style={{ flex: 1, overflow: "auto" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-          <thead
-            style={{ position: "sticky", top: 0, background: "var(--color-surface-2)", zIndex: 1 }}
+      {failed && <QueryError error={failed.error} retry={() => failed.refetch()} />}
+      {people.isPending && <p role="status">Loading people…</p>}
+      {field && (
+        <div className="directory-controls">
+          <span>
+            Filtering {columns.find((c) => c.id === field)?.name ?? "field"} ·{" "}
+            {params.get("missing") === "1" ? "Unrecorded" : params.get("match") || "Recorded"}
+          </span>
+          <button
+            className="btn btn-sm"
+            onClick={() => patch({ field: "", match: "", missing: "" })}
           >
-            <tr style={{ textAlign: "left" }}>
-              {["ID", "Name", "Gender", "Born", "Place", "Branch", "Status", ""].map((h) => (
-                <th
-                  key={h}
-                  style={{
-                    padding: "10px 14px",
-                    color: "var(--color-muted)",
-                    fontWeight: 600,
-                    fontSize: 12,
-                  }}
-                >
-                  {h}
-                </th>
-              ))}
+            Clear field filter
+          </button>
+        </div>
+      )}
+      <div
+        className="directory-frame"
+        tabIndex={0}
+        aria-label="Scrollable people table"
+        role="region"
+      >
+        <table className="directory-table">
+          <thead>
+            <tr>
+              {sortButton("name", "Person")}
+              {visible.map((id) => sortButton(id, columns.find((c) => c.id === id)!.name))}
+              <th scope="col">
+                <span className="sr-only">Actions</span>
+              </th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((p) => (
-              <tr
-                key={p.pid}
-                onClick={() => navigate(personUrl(p.pid))}
-                style={{ cursor: "pointer", borderTop: "1px solid var(--color-border)" }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = "var(--color-surface-2)")}
-                onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-              >
-                <td
-                  style={{
-                    padding: "9px 14px",
-                    color: "var(--color-muted)",
-                    fontFamily: "monospace",
-                    fontSize: 12,
-                  }}
-                >
-                  {p.pid}
-                </td>
-                <td style={{ padding: "9px 14px", fontWeight: 600 }}>{p.name}</td>
-                <td style={{ padding: "9px 14px" }}>
-                  <span style={{ color: genderColor(p.gender) }}>{genderLabel(p.gender)}</span>
-                </td>
-                <td style={{ padding: "9px 14px", color: "var(--color-muted)" }}>{p.dob ?? "—"}</td>
-                <td style={{ padding: "9px 14px", color: "var(--color-muted)" }}>
-                  {p.place ?? "—"}
-                </td>
-                <td style={{ padding: "9px 14px" }}>{p.whoseSide ?? "—"}</td>
-                <td
-                  style={{
-                    padding: "9px 14px",
-                    color: p.alive ? "var(--color-good)" : "var(--color-muted)",
-                  }}
-                >
-                  {p.alive === null ? "—" : p.alive ? "Living" : "Deceased"}
-                </td>
-                <td style={{ padding: "9px 14px" }}>
+            {rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((p) => (
+              <tr key={p.pid}>
+                <th scope="row">
+                  <Link to={personUrl(p.pid)}>
+                    <strong>{p.name}</strong>
+                    <small>{p.pid}</small>
+                  </Link>
+                </th>
+                {visible.map((id) => (
+                  <td key={id}>
+                    {cell(p, id) ?? (
+                      <span aria-label="Unrecorded" className="muted">
+                        —
+                      </span>
+                    )}
+                  </td>
+                ))}
+                <td>
                   <PersonContextMenu pid={p.pid} name={p.name} />
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+        {!people.isPending && !failed && !rows.length && (
+          <p className="directory-empty">
+            {people.data?.length
+              ? "No people match these filters."
+              : "Add a person or import a family to start the directory."}
+          </p>
+        )}
       </div>
+      <div className="directory-footer">
+        <span role="status">
+          {rows.length
+            ? (page - 1) * PAGE_SIZE +
+              1 +
+              "–" +
+              Math.min(page * PAGE_SIZE, rows.length) +
+              " of " +
+              rows.length.toLocaleString()
+            : "0 results"}
+        </span>
+        <button
+          className="btn btn-sm"
+          disabled={page <= 1}
+          onClick={() => patch({ page: String(page - 1) }, false)}
+        >
+          Previous
+        </button>
+        <button
+          className="btn btn-sm"
+          disabled={page >= pages}
+          onClick={() => patch({ page: String(page + 1) }, false)}
+        >
+          Next
+        </button>
+      </div>
+      {config && (
+        <Modal titleId="directory-config" onClose={() => setConfig(false)}>
+          <div className="dialog-heading">
+            <h2 id="directory-config">Columns & filters</h2>
+            <button className="icon-btn" aria-label="Close" onClick={() => setConfig(false)}>
+              <X size={16} />
+            </button>
+          </div>
+          <fieldset className="directory-fields">
+            <legend>Show columns</legend>
+            {columns.map((c) => (
+              <label key={c.id}>
+                <input
+                  type="checkbox"
+                  checked={visible.includes(c.id)}
+                  onChange={(e) =>
+                    patch({
+                      columns: (e.target.checked
+                        ? [...visible, c.id]
+                        : visible.filter((id) => id !== c.id)
+                      ).join(","),
+                    })
+                  }
+                />
+                {c.name}
+              </label>
+            ))}
+          </fieldset>
+          <label className="field">
+            <span>Filter by field</span>
+            <select
+              className="input"
+              value={field}
+              onChange={(e) => patch({ field: e.target.value, match: "", missing: "" })}
+            >
+              <option value="">Any field</option>
+              {columns.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {field && (
+            <div className="directory-field-match">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={params.get("missing") === "1"}
+                  onChange={(e) => patch({ missing: e.target.checked ? "1" : "", match: "" })}
+                />{" "}
+                Unrecorded only
+              </label>
+              {params.get("missing") !== "1" && (
+                <input
+                  className="input"
+                  aria-label="Field value"
+                  value={params.get("match") ?? ""}
+                  placeholder="Any recorded value"
+                  onChange={(e) => patch({ match: e.target.value })}
+                />
+              )}
+            </div>
+          )}
+          <button className="btn btn-primary" onClick={() => setConfig(false)}>
+            Show {rows.length} people
+          </button>
+        </Modal>
+      )}
     </div>
   );
 }

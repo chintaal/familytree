@@ -10,6 +10,10 @@ import type {
   GraphData,
   ImportReport,
   ImportPreview,
+  ImportColumns,
+  ImportTarget,
+  PrivateCopyPreview,
+  RestorePreview,
   ImportMode,
   TransferFormat,
   ClusterSummary,
@@ -18,6 +22,12 @@ import type {
   MarriageRow,
   PersonIndexRow,
   Attachment,
+  Album,
+  Photo,
+  PhotoDetails,
+  PhotoTag,
+  PhotoRect,
+  Portrait,
   CitationView,
   CitationInput,
   GenealogySource,
@@ -28,6 +38,8 @@ import type {
   PlaceGroup,
   TimelineEntry,
 } from "@ft/shared";
+
+import { recordApi } from "./recordApi.ts";
 
 const BASE = "/api";
 const enc = encodeURIComponent;
@@ -95,8 +107,11 @@ function qs(params: object): string {
 }
 
 export const api = {
+  ...recordApi(get, send),
   history: () => sendFeature<HistoryEntry[]>("/history"),
-  restore: (id: number) => sendFeature(`/history/${id}/restore`, "POST", { confirm: true }),
+  previewRestore: (id: number) => get<RestorePreview>(`/history/${id}/preview`),
+  restore: ({ id, token, scope }: { id: number; token: string; scope: "family" | "person" }) =>
+    sendFeature(`/history/${id}/restore`, "POST", { confirm: true, token, scope }),
   mergePreview: (
     targetPid: string,
     sourcePid: string,
@@ -177,40 +192,60 @@ export const api = {
   clusters: () => get<ClusterSummary[]>("/clusters"),
   personIndex: () => get<PersonIndexRow[]>("/person-index"),
   marriages: () => get<MarriageRow[]>("/marriages"),
-  previewImport: (file: File, mode: ImportMode) =>
-    uploadTransfer<ImportPreview>(file, { preview: "true", mode }),
-  importFile: (file: File, token: string, mode: ImportMode) =>
-    uploadTransfer<ImportReport>(file, { token, confirm: "true", mode }),
+  importColumns: (file: File) => uploadTransfer<ImportColumns>(file, {}, "/import/columns"),
+  previewImport: (file: File, mode: ImportMode, mapping?: (ImportTarget | null)[]) =>
+    uploadTransfer<ImportPreview>(file, {
+      preview: "true",
+      mode,
+      ...(mapping ? { mapping: JSON.stringify(mapping) } : {}),
+    }),
+  importFile: (file: File, token: string, mode: ImportMode, mapping?: (ImportTarget | null)[]) =>
+    uploadTransfer<ImportReport>(file, {
+      token,
+      confirm: "true",
+      mode,
+      ...(mapping ? { mapping: JSON.stringify(mapping) } : {}),
+    }),
   undoImport: (historyId: number, token: string) =>
     send<{ restored: boolean }>("/import/undo", "POST", { historyId, token }),
   exportUrl: (format: TransferFormat) => `${BASE}/export?format=${encodeURIComponent(format)}`,
-  downloadExport: async (format: TransferFormat) => {
-    const res = await fetch(`${BASE}/export?format=${encodeURIComponent(format)}`);
-    if (!res.ok)
-      throw new Error(
-        (await res.json().catch(() => ({}))).error ?? `Export failed (${res.status})`,
-      );
-    const blob = await res.blob();
-    const filename =
-      /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ??
-      `family-tree.${format === "gedcom" ? "ged" : format}`;
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    return filename;
-  },
+  downloadExport: (format: TransferFormat) =>
+    downloadFile(
+      `/export?format=${enc(format)}`,
+      `family-tree.${format === "gedcom" ? "ged" : format}`,
+    ),
+  privateCopy: () => get<PrivateCopyPreview>("/private-copy/preview"),
+  downloadPrivateCopy: (token: string) =>
+    downloadFile(`/private-copy/download?token=${enc(token)}`, "deceased-family-register.csv"),
 };
 
-async function uploadTransfer<T>(file: File, fields: Record<string, string>): Promise<T> {
+async function downloadFile(path: string, fallbackName: string) {
+  const res = await fetch(BASE + path);
+  if (!res.ok)
+    throw new Error((await res.json().catch(() => ({}))).error ?? `Export failed (${res.status})`);
+  const blob = await res.blob();
+  const filename =
+    /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? fallbackName;
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return filename;
+}
+
+async function uploadTransfer<T>(
+  file: File,
+  fields: Record<string, string>,
+  path = "/import",
+): Promise<T> {
   const fd = new FormData();
   fd.append("file", file);
   for (const [key, value] of Object.entries(fields)) fd.append(key, value);
-  const res = await fetch(`${BASE}/import`, { method: "POST", body: fd });
+  const res = await fetch(BASE + path, { method: "POST", body: fd });
   if (!res.ok)
     throw new Error((await res.json().catch(() => ({}))).error ?? `Import failed (${res.status})`);
   return res.json();
@@ -222,3 +257,23 @@ async function sendFeature<T>(path: string, method = "GET", body?: unknown): Pro
   }
   return method === "GET" ? get<T>(path) : send<T>(path, method, body);
 }
+
+export const photoApi = {
+  chartPortraits: () => get<{ pid: string; portrait: Portrait }[]>("/portraits"),
+  photos: (pid?: string) => get<Photo[]>(`/photos${qs({ pid })}`),
+  albums: () => get<Album[]>("/albums"),
+  createAlbum: (title: string) => send<Album>("/albums", "POST", { title }),
+  deleteAlbum: (id: string) => send(`/albums/${enc(id)}`, "DELETE"),
+  details: (id: string, data: PhotoDetails) => send(`/photos/${enc(id)}/details`, "PUT", data),
+  addTag: (id: string, data: Omit<PhotoTag, "id">) => send(`/photos/${enc(id)}/tags`, "POST", data),
+  removeTag: (id: string, tagId: string) => send(`/photos/${enc(id)}/tags/${enc(tagId)}`, "DELETE"),
+  link: (id: string, kind: "event" | "album", linked: string, add: boolean) =>
+    send(`/photos/${enc(id)}/links/${kind}/${enc(linked)}`, add ? "PUT" : "DELETE"),
+  portrait: (pid: string) => get<Portrait | null>(`/persons/${enc(pid)}/portrait`),
+  setPortrait: (pid: string, attachmentId: string | null, crop: PhotoRect | null) =>
+    send(`/persons/${enc(pid)}/portrait`, "PUT", { attachmentId, crop }),
+  previewUrl: (id: string, reading = false) =>
+    `/api/photos/${enc(id)}/preview${reading ? "?size=reading" : ""}`,
+  portraitUrl: (pid: string, portrait: Portrait) =>
+    `/api/persons/${enc(pid)}/portrait/image?frame=${enc(JSON.stringify(portrait))}`,
+};

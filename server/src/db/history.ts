@@ -1,6 +1,8 @@
 import { gzipSync, gunzipSync } from "node:zlib";
 import { db } from "../db/db.ts";
 
+import { RECORD_TABLES, PHOTO_TABLES, SCHEMA_VERSION } from "./migrations.ts";
+
 const TABLES = [
   "person",
   "marriage",
@@ -12,8 +14,10 @@ const TABLES = [
   "place_location",
   "genealogy_source",
   "citation",
+  ...RECORD_TABLES,
+  ...PHOTO_TABLES,
 ] as const;
-type Snapshot = Record<(typeof TABLES)[number], Record<string, unknown>[]>;
+export type Snapshot = Record<(typeof TABLES)[number], Record<string, unknown>[]>;
 let serial = 0;
 
 /** Savepoints make imports, edits and history atomic, including when nested. */
@@ -30,8 +34,8 @@ export function transaction<T>(fn: () => T): T {
   }
 }
 
-function snapshot(): Uint8Array {
-  const data = Object.fromEntries(
+export function currentState(): Snapshot {
+  return Object.fromEntries(
     TABLES.map((table) => [
       table,
       db()
@@ -46,8 +50,11 @@ function snapshot(): Uint8Array {
           ),
         ),
     ]),
-  );
-  return gzipSync(JSON.stringify({ version: 2, data }));
+  ) as Snapshot;
+}
+
+function snapshot(): Uint8Array {
+  return gzipSync(JSON.stringify({ version: SCHEMA_VERSION, data: currentState() }));
 }
 
 export function change<T>(summary: string, fn: () => T): T {
@@ -68,20 +75,24 @@ export function history() {
   return db().prepare("SELECT id, at, summary FROM change_history ORDER BY id DESC").all();
 }
 
-export function restoreBefore(id: number): void {
+export function historyStateBefore(id: number): Snapshot {
   const row = db().prepare("SELECT snapshot FROM change_history WHERE id=?").get(id) as
     { snapshot: Uint8Array } | undefined;
   if (!row) throw new Error("History entry not found");
   const parsed = JSON.parse(gunzipSync(row.snapshot).toString());
-  // Pre-citation snapshots were unversioned. Restore their exact state, not today's evidence.
-  const data: Snapshot =
-    parsed.version === undefined
-      ? { ...parsed, genealogy_source: [], citation: [] }
-      : parsed.version === 2
-        ? parsed.data
-        : null;
+  const version = parsed.version === undefined ? 1 : parsed.version;
+  const data = parsed.version === undefined ? { ...parsed, genealogy_source: [], citation: [] } : parsed.data;
+  if (!Number.isInteger(version) || version < 1 || version > SCHEMA_VERSION || !data || typeof data !== "object")
+    throw new Error("Unsupported or incomplete history snapshot");
+  if (version < 3) for (const table of RECORD_TABLES) data[table] = [];
+  if (version < 4) for (const table of PHOTO_TABLES) data[table] = [];
   if (!data || !TABLES.every((table) => Array.isArray(data[table])))
     throw new Error("Unsupported or incomplete history snapshot");
+  return data;
+}
+
+export function restoreBefore(id: number): void {
+  const data = historyStateBefore(id);
   change(`Restore state before change #${id}`, () => {
     // Defer checks until all persons and references have been restored.
     db().exec("PRAGMA defer_foreign_keys=ON");

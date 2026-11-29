@@ -3,6 +3,8 @@ import { mkdirSync, existsSync, chmodSync } from "node:fs";
 import { dirname } from "node:path";
 import { DB_PATH } from "../config.ts";
 import type { Person, Gender, Marriage } from "@ft/shared";
+import { preserveSharedEvents } from "./life-records.ts";
+import { preserveSharedPhotos } from "./photos.ts";
 import { migrate } from "./migrations.ts";
 
 let _db: DatabaseSync | null = null;
@@ -28,7 +30,7 @@ export function db(): DatabaseSync {
 export function resetData(): void {
   const d = db();
   d.exec(
-    "DELETE FROM genealogy_source; DELETE FROM attachment; DELETE FROM media; DELETE FROM marriage; DELETE FROM person; DELETE FROM import_run; DELETE FROM source_template;",
+    "DELETE FROM photo_album; DELETE FROM field_definition; DELETE FROM genealogy_source; DELETE FROM attachment; DELETE FROM media; DELETE FROM marriage; DELETE FROM person; DELETE FROM import_run; DELETE FROM source_template;",
   );
 }
 
@@ -98,10 +100,11 @@ export function searchPersons(q: string, limit = 50): Person[] {
   const rows = db()
     .prepare(
       `SELECT ${PERSON_COLS} FROM person
-       WHERE name LIKE ? ESCAPE '\\' OR pid LIKE ? ESCAPE '\\' OR place LIKE ? ESCAPE '\\'
+       WHERE EXISTS (SELECT 1 FROM person_name n WHERE n.pid=person.pid AND n.name LIKE ? ESCAPE '\\')
+       OR name LIKE ? ESCAPE '\\' OR pid LIKE ? ESCAPE '\\' OR place LIKE ? ESCAPE '\\'
        ORDER BY name LIMIT ?`,
     )
-    .all(like, like, like, limit) as PersonRow[];
+    .all(like, like, like, like, limit) as PersonRow[];
   return rows.map(rowToPerson);
 }
 
@@ -181,6 +184,8 @@ export function deletePerson(pid: string): boolean {
   d.prepare("UPDATE person SET mother_pid=NULL WHERE mother_pid=?").run(pid);
   d.prepare("UPDATE person SET spouse_pid=NULL WHERE spouse_pid=?").run(pid);
   d.prepare("DELETE FROM marriage WHERE partner_a=? OR partner_b=?").run(pid, pid);
+  preserveSharedEvents(pid);
+  preserveSharedPhotos(pid);
   d.prepare("DELETE FROM attachment WHERE pid=?").run(pid);
   d.prepare("DELETE FROM media WHERE pid=?").run(pid);
   const info = d.prepare("DELETE FROM person WHERE pid=?").run(pid);

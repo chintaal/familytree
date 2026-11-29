@@ -95,9 +95,7 @@ export function Dashboard() {
         <Stat label="Families" value={clusters?.length ?? "—"} color="var(--color-primary)" />
       </div>
 
-      <div
-        style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: 14, alignItems: "stretch" }}
-      >
+      <div className="analytics-grid">
         <div
           className="card"
           style={{
@@ -122,7 +120,7 @@ export function Dashboard() {
         <div className="card" style={{ padding: 18 }}>
           <h3 style={{ margin: "0 0 6px", fontSize: 15 }}>Generation × gender pyramid</h3>
           <p style={{ margin: "0 0 4px", fontSize: 11.5, color: "var(--color-faint)" }}>
-            By forest-distance generation (birth dates aren't recorded yet)
+            People grouped by their recorded parent links.
           </p>
           {pyramidData.length > 0 ? (
             <Pyramid
@@ -135,7 +133,7 @@ export function Dashboard() {
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+      <div className="analytics-grid">
         <div className="card" style={{ padding: 18 }}>
           <h3 style={{ margin: "0 0 14px", fontSize: 15 }}>Largest families</h3>
           <BarChart

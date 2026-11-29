@@ -29,6 +29,12 @@ Person IDs. Exporting a CSV or XLSX first is a good starting point. This mode:
 Both import modes use the same confirmation and immediate undo safeguards. Large
 updates are one history entry, not one entry per person.
 
+### Map your own column names
+
+For CSV/XLSX add/update, select **Choose source columns manually** before choosing the file. Each incoming column has a numbered position, a suggested destination if its header is recognized, and a **Skip column** option. Assign one column each to Person ID and Name. Optional destinations are the built-in person fields and parent IDs. Partner records, custom fields, repeatable records and attachments use their own editors. Empty cells still preserve existing values.
+
+Choose **Preview mapped updates**, inspect the changes and expand **Reviewed column mapping**. Duplicate destinations, invalid values and broken parent links block the write. **Edit column mapping** returns to the same file. Confirmation covers the file, mode, exact mapping and database revision. Reassigning a column requires a fresh preview. Original-template replacement and GEDCOM keep their own format-specific readers.
+
 ## Review before replacement
 
 1. Select **Replace family**. Choose or drop one `.xlsm`, `.xlsx`, `.csv`, `.ged` or `.gedcom` file, up to
@@ -61,6 +67,12 @@ These are interchange files. Photos, document bytes, manually assigned map
 coordinates, media records, [sources and citations](citations.md), and edit history are outside these formats. Use
 **History & backups → Create backup** for a complete SQLite copy, and see
 [operations](operations.md#restore-a-complete-backup) for backup restoration.
+
+### Make a limited copy for relatives
+
+In **Import / Export → Share a deceased family register**, choose **Preview restricted copy**. Review the names, birth years, included count and excluded count. Every included row is available in the paged preview. The register includes only people explicitly marked deceased and only the year of an interpretable birth date. An uncertain or missing year stays blank.
+
+**Download restricted CSV** writes the reviewed projection to `deceased-family-register.csv`. The projection excludes people marked living or with unknown status, original IDs, relationships, exact dates, places, coordinates, notes, custom fields, media, filenames, tags, sources, template and history. Spreadsheet-sensitive cell text receives the standard CSV escaping. The server checks the archive revision again before serving the file. The ordinary four export buttons still prepare full interchange copies.
 
 ### Excel and CSV columns
 
@@ -156,6 +168,8 @@ identifiers, invalid nesting and incomplete files without a trailer are rejected
 
 ## HTTP contract
 
+- `POST /api/import/columns` accepts a multipart CSV/XLSX `file` and returns ordered columns, suggested destinations and supported target fields. In update mode, send `mapping` as a JSON array of field keys or `null` for skipped columns on **both** preview and confirmation.
+- `GET /api/private-copy/preview` returns the deceased register rows, excluded count, omitted categories and a token. `GET /api/private-copy/download?token=…` downloads the reviewed CSV or returns 409 when stale or empty.
 - `POST /api/import`, multipart `file`, `preview=true`, and optional
   `mode=replace|update` (`replace` by default), returns
   `{ filename, format, mode, token, currentPersons, sample, report }` without mutations.

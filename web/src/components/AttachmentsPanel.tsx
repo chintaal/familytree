@@ -1,20 +1,21 @@
 import { useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Attachment } from "@ft/shared";
-import { api } from "../lib/api.ts";
+import { FileText, Images } from "lucide-react";
+import { api, photoApi } from "../lib/api.ts";
 import { MutationError, QueryError } from "./QueryState.tsx";
+import { FileActions, PhotoCollection, usePhotoPortrait } from "./PhotoCollection.tsx";
 
 export function AttachmentsPanel({ pid }: { pid: string }) {
   const qc = useQueryClient();
+  const files = useQuery({ queryKey: ["attachments", pid], queryFn: () => api.attachments(pid) });
+  const photos = useQuery({ queryKey: ["photos", pid], queryFn: () => photoApi.photos(pid) });
+  const portrait = usePhotoPortrait(pid);
   const input = useRef<HTMLInputElement>(null);
-  const query = useQuery({
-    queryKey: ["attachments", pid],
-    queryFn: () => api.attachments(pid),
-  });
-  const [file, setFile] = useState<File | null>(null),
-    [caption, setCaption] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [caption, setCaption] = useState("");
   const upload = useMutation({
-    mutationFn: () => api.upload(pid, file!, caption),
+    mutationFn: (data: { file: File; caption: string }) => api.upload(pid, data.file, data.caption),
     onSuccess: () => {
       if (input.current) input.current.value = "";
       setFile(null);
@@ -22,17 +23,23 @@ export function AttachmentsPanel({ pid }: { pid: string }) {
       qc.invalidateQueries();
     },
   });
+  const documents = files.data?.filter((f) => !f.mime.startsWith("image/")) ?? [];
   return (
-    <section className="card section-stack no-print">
-      <h2>Photos & documents</h2>
-      <p className="muted">
-        Keep family photos and source documents with this person. Up to 10 MB per file.
-      </p>
+    <section className="card section-stack no-print" aria-labelledby="photo-heading">
+      <div className="section-heading">
+        <h2 id="photo-heading" className="profile-section-title">
+          <Images size={18} aria-hidden="true" />
+          Photos &amp; documents
+        </h2>
+        <Link className="text-link" to={`/gallery?person=${encodeURIComponent(pid)}`}>
+          Family gallery
+        </Link>
+      </div>
       <form
-        className="form-row"
+        className="media-upload"
         onSubmit={(e) => {
           e.preventDefault();
-          if (file) upload.mutate();
+          if (file) upload.mutate({ file, caption });
         }}
       >
         <label className="field">
@@ -41,17 +48,20 @@ export function AttachmentsPanel({ pid }: { pid: string }) {
             ref={input}
             type="file"
             accept=".png,.jpg,.jpeg,.webp,.pdf,.txt,.docx"
+            aria-describedby="file-types"
+            disabled={upload.isPending}
             onChange={(e) => {
               setFile(e.target.files?.[0] ?? null);
               upload.reset();
             }}
           />
         </label>
-        <label className="field grow">
+        <label className="field">
           <span>Caption</span>
           <input
             className="input"
             value={caption}
+            disabled={upload.isPending}
             maxLength={2000}
             onChange={(e) => setCaption(e.target.value)}
             placeholder="Who, when, where, or source"
@@ -60,102 +70,44 @@ export function AttachmentsPanel({ pid }: { pid: string }) {
         <button className="btn btn-primary" disabled={!file || upload.isPending}>
           {upload.isPending ? "Uploading…" : "Attach file"}
         </button>
+        <small className="muted" id="file-types">
+          PNG, JPEG, WebP, PDF, TXT or DOCX · Up to 10 MB per file
+        </small>
       </form>
       <MutationError error={upload.error} />
-      {query.isError ? (
-        <QueryError error={query.error} retry={() => query.refetch()} />
-      ) : query.isPending ? (
-        <p role="status">Loading files…</p>
-      ) : query.data.length === 0 ? (
+      {photos.isError && <QueryError error={photos.error} retry={() => photos.refetch()} />}
+      {files.isError && <QueryError error={files.error} retry={() => files.refetch()} />}
+      {(photos.isPending || files.isPending) && <p role="status">Loading files…</p>}
+      {photos.data && files.data && !photos.data.length && !documents.length && (
         <p className="muted">No files attached yet.</p>
-      ) : (
-        <div className="attachment-grid">
-          {query.data.map((a) => (
-            <AttachmentCard key={a.id} item={a} />
-          ))}
-        </div>
+      )}
+      {!!photos.data?.length && (
+        <>
+          <h3 className="media-subheading">
+            Photographs <small>{photos.data.length}</small>
+          </h3>
+          <PhotoCollection photos={photos.data} pid={pid} portrait={portrait.data} />
+        </>
+      )}
+      {!!documents.length && (
+        <>
+          <h3 className="media-subheading">
+            Documents <small>{documents.length}</small>
+          </h3>
+          <div className="photo-tiles">
+            {documents.map((d) => (
+              <article className="photo-tile photo-tile-body" key={d.id} aria-label={d.filename}>
+                <FileText size={20} aria-hidden="true" />
+                <h3>{d.filename}</h3>
+                <small className="muted">
+                  {(d.size / 1024).toFixed(1)} KB · {new Date(d.createdAt).toLocaleDateString()}
+                </small>
+                <FileActions item={d} />
+              </article>
+            ))}
+          </div>
+        </>
       )}
     </section>
-  );
-}
-function AttachmentCard({ item }: { item: Attachment }) {
-  const qc = useQueryClient();
-  const [editing, setEditing] = useState(false),
-    [caption, setCaption] = useState(item.caption);
-  const save = useMutation({
-    mutationFn: () => api.caption(item.id, caption),
-    onSuccess: () => {
-      qc.invalidateQueries();
-      setEditing(false);
-    },
-  });
-  const remove = useMutation({
-    mutationFn: () => api.removeAttachment(item.id),
-    onSuccess: () => qc.invalidateQueries(),
-  });
-  return (
-    <article className="card attachment-card">
-      {item.mime.startsWith("image/") && (
-        <a href={api.fileUrl(item.id)}>
-          <img
-            loading="lazy"
-            src={api.fileUrl(item.id, true)}
-            alt={item.caption || item.filename}
-          />
-        </a>
-      )}
-      <a href={api.fileUrl(item.id)} className="text-link">
-        Download {item.filename}
-      </a>
-      <small className="muted">
-        {(item.size / 1024).toFixed(1)} KB · {new Date(item.createdAt).toLocaleDateString()}
-      </small>
-      {editing ? (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            save.mutate();
-          }}
-        >
-          <textarea
-            className="input"
-            aria-label="Attachment caption"
-            maxLength={2000}
-            value={caption}
-            onChange={(e) => setCaption(e.target.value)}
-          />
-          <button className="btn btn-sm" disabled={save.isPending}>
-            Save caption
-          </button>
-          <button className="btn btn-sm" type="button" onClick={() => setEditing(false)}>
-            Cancel
-          </button>
-        </form>
-      ) : (
-        <p style={{ whiteSpace: "pre-wrap" }}>{item.caption || "No caption"}</p>
-      )}
-      <div className="form-row">
-        <button
-          className="btn btn-sm"
-          onClick={() => {
-            setCaption(item.caption);
-            setEditing(true);
-          }}
-        >
-          Edit caption
-        </button>
-        <button
-          className="btn btn-sm btn-danger"
-          disabled={remove.isPending}
-          onClick={() => {
-            if (confirm(`Remove ${item.filename}? You can restore it from History.`))
-              remove.mutate();
-          }}
-        >
-          Remove
-        </button>
-      </div>
-      <MutationError error={save.error || remove.error} />
-    </article>
   );
 }

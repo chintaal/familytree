@@ -11,7 +11,15 @@ import {
   Undo2,
   X,
 } from "lucide-react";
-import type { ImportMode, ImportPreview, ImportReport, Person, TransferFormat } from "@ft/shared";
+import { PrivateCopyPanel } from "../components/PrivateCopyPanel.tsx";
+import type {
+  ImportTarget,
+  ImportMode,
+  ImportPreview,
+  ImportReport,
+  Person,
+  TransferFormat,
+} from "@ft/shared";
 import { api } from "../lib/api.ts";
 import { PageHeading } from "../components/icons.tsx";
 import "./ImportExportPage.css";
@@ -76,6 +84,8 @@ function downloadReport(filename: string, report: ImportReport) {
 export function ImportExportPage() {
   const qc = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
+  const [manualMap, setManualMap] = useState(false);
+  const [mapping, setMapping] = useState<(ImportTarget | null)[] | undefined>();
   const [file, setFile] = useState<File | null>(null);
   const [mode, setMode] = useState<ImportMode>("replace");
   const [preview, setPreview] = useState<ImportPreview | null>(null);
@@ -90,15 +100,20 @@ export function ImportExportPage() {
     await qc.cancelQueries();
     await qc.invalidateQueries();
   };
+  const columns = useMutation({
+    mutationFn: api.importColumns,
+    onSuccess: (data) => setMapping(data.columns.map((col) => col.suggested)),
+    onError: (e) => setError(e.message),
+  });
   const inspect = useMutation({
     mutationFn: ({ selected, mode }: { selected: File; mode: ImportMode }) =>
-      api.previewImport(selected, mode),
+      api.previewImport(selected, mode, manualMap && mode === "update" ? mapping : undefined),
     onSuccess: (data) => setPreview(data),
     onError: (e) => setError(e.message),
   });
   const upload = useMutation({
     mutationFn: ({ selected, token, mode }: { selected: File; token: string; mode: ImportMode }) =>
-      api.importFile(selected, token, mode),
+      api.importFile(selected, token, mode, manualMap && mode === "update" ? mapping : undefined),
     onSuccess: async (report, vars) => {
       setSuccess({ filename: vars.selected.name, report });
       setPreview(null);
@@ -124,7 +139,7 @@ export function ImportExportPage() {
     mutationFn: api.downloadExport,
     onSuccess: (filename) => setExported(filename),
   });
-  const busy = inspect.isPending || upload.isPending || undo.isPending;
+  const busy = columns.isPending || inspect.isPending || upload.isPending || undo.isPending;
   const updates = preview?.report.updates;
   const blocked =
     !!updates &&
@@ -133,6 +148,8 @@ export function ImportExportPage() {
     if (busy) return;
     setError(null);
     setFile(selected);
+    columns.reset();
+    setMapping(undefined);
     setPreview(null);
     setSuccess(null);
     setConfirmed(false);
@@ -154,13 +171,16 @@ export function ImportExportPage() {
       setError("This file is too large. The maximum size is 25 MB.");
       return;
     }
-    inspect.mutate({ selected, mode });
+    if (manualMap && mode === "update") columns.mutate(selected);
+    else inspect.mutate({ selected, mode });
   };
   const clear = () => {
     setFile(null);
     setPreview(null);
     setError(null);
     setConfirmed(false);
+    columns.reset();
+    setMapping(undefined);
     inspect.reset();
   };
 
@@ -236,6 +256,19 @@ export function ImportExportPage() {
               />
               Add/update records (CSV or XLSX)
             </label>
+            {mode === "update" && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={manualMap}
+                  onChange={(e) => {
+                    clear();
+                    setManualMap(e.target.checked);
+                  }}
+                />
+                Choose source columns manually
+              </label>
+            )}
             <small>
               {mode === "update"
                 ? "Add people or edit records with IDs from this family. Blank cells and unlisted people are kept."
@@ -302,10 +335,53 @@ export function ImportExportPage() {
             </small>
           </div>
         )}
+        {!preview && !success && columns.data && mapping && file && (
+          <fieldset disabled={busy} className="section-stack">
+            <legend>Map columns from {file.name}</legend>
+            <p>
+              Assign one column to Person ID and one to Name. Skip columns you want to leave out.
+              Partner records and custom fields require separate editing.
+            </p>
+            {columns.data.columns.map((col, i) => (
+              <label className="field" key={i}>
+                <span id={`import-column-${i}`}>
+                  {col.label} (column {i + 1})
+                </span>
+                <select
+                  aria-labelledby={`import-column-${i}`}
+                  value={mapping[i] ?? ""}
+                  onChange={(e) =>
+                    setMapping(
+                      mapping.map((value, j) =>
+                        j === i ? (e.target.value as ImportTarget) || null : value,
+                      ),
+                    )
+                  }
+                >
+                  <option value="">Skip column</option>
+                  {columns.data!.targets.map((target) => (
+                    <option value={target.key} key={target.key}>
+                      {target.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+            <button
+              className="btn btn-primary"
+              onClick={() => {
+                setError(null);
+                inspect.mutate({ selected: file, mode });
+              }}
+            >
+              Preview mapped updates
+            </button>
+          </fieldset>
+        )}
         {error && (
           <div className="notice notice-error" role="alert">
             {error}
-            {file && !preview && !inspect.isPending && (
+            {file && !preview && !columns.data && !inspect.isPending && (
               <button className="btn btn-sm" onClick={() => choose(file)}>
                 Preview again
               </button>
@@ -368,6 +444,30 @@ export function ImportExportPage() {
                 </details>
               </>
             )}
+            {mode === "update" && manualMap && columns.data && mapping && (
+              <details>
+                <summary>Reviewed column mapping</summary>
+                <ul>
+                  {columns.data.columns.map((column, i) => (
+                    <li key={i}>
+                      {column.label} →{" "}
+                      {columns.data!.targets.find((target) => target.key === mapping[i])?.label ??
+                        "Skipped"}
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  className="btn"
+                  disabled={busy}
+                  onClick={() => {
+                    setConfirmed(false);
+                    setPreview(null);
+                  }}
+                >
+                  Edit column mapping
+                </button>
+              </details>
+            )}
             <Warnings report={preview.report} filename={preview.filename} />
             <div className="transfer-replace">
               <strong>
@@ -379,8 +479,8 @@ export function ImportExportPage() {
               </strong>
               <p>
                 {updates
-                  ? "Blank cells won't erase existing values. Unlisted people, partners, attachments, and the workbook template are kept. Changing a cited claim unlinks its citations."
-                  : "This replaces the current people, partners, attachments, sources and citations. The previous family is saved in History, including its files and original workbook."}
+                  ? "Blank cells won't erase existing values. Unlisted people, partners, attachments, custom fields, life records and the workbook template are kept. Changing a cited claim unlinks its citations."
+                  : "This replaces the current people, partners, attachments, sources and citations. Custom fields, life records and albums are also cleared. History saves the previous family, its files and its original workbook."}
               </p>
               <label>
                 <input
@@ -546,11 +646,12 @@ export function ImportExportPage() {
         )}
         <p className="transfer-note">
           These formats carry people and relationships. For a complete copy with photos, documents,
-          map coordinates, sources, citations, and history, create a backup in{" "}
-          <Link to="/history">History & backups</Link>. Excel recalculates workbook formulas when
-          you open the file.
+          map coordinates, custom fields, life records, photo albums, citations and history, create
+          a backup in <Link to="/history">History & backups</Link>. Excel recalculates workbook
+          formulas when you open the file.
         </p>
       </section>
+      <PrivateCopyPanel />
     </div>
   );
 }

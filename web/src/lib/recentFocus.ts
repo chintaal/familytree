@@ -9,7 +9,12 @@ export interface RecentFocusEntry {
 export function getRecentFocus(): RecentFocusEntry[] {
   try {
     const raw = localStorage.getItem(KEY);
-    return raw ? (JSON.parse(raw) as RecentFocusEntry[]) : [];
+    const list: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list)
+      ? list
+          .filter((entry) => typeof entry?.pid === "string" && typeof entry?.name === "string")
+          .slice(0, MAX)
+      : [];
   } catch {
     return [];
   }

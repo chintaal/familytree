@@ -1,0 +1,317 @@
+.profile {
+  min-width: 0;
+}
+.profile-hero {
+  color: #f1f4eb;
+  padding: clamp(18px, 2.8vw, 40px);
+  border: 1px solid #40564d;
+  border-radius: 16px;
+  background:
+    repeating-radial-gradient(
+      ellipse at 104% 135%,
+      transparent 0 35px,
+      #cadcc50c 36px 37px,
+      transparent 38px 63px
+    ),
+    linear-gradient(115deg, #254439, #1c342e 60%, #39513d);
+}
+.profile-breadcrumb,
+.profile-breadcrumb a,
+.profile-actions,
+.profile-vitals,
+.profile-vitals span,
+.profile-section-title,
+.profile-sections {
+  display: flex;
+  align-items: center;
+}
+.profile-breadcrumb {
+  gap: 9px;
+  color: #ccdfcd;
+  font-size: 13px;
+}
+.profile-breadcrumb a {
+  gap: 6px;
+}
+.profile-breadcrumb a:hover,
+.profile-family-list a:hover strong {
+  text-decoration: underline;
+}
+.profile-identity {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: clamp(14px, 2vw, 28px);
+  margin-block: clamp(18px, 2vw, 28px);
+}
+.profile-portrait {
+  display: grid;
+  place-items: center;
+  position: relative;
+  flex: none;
+  width: clamp(70px, 8vw, 108px);
+  aspect-ratio: 1;
+  border-radius: 15px;
+  color: #274138;
+  background: linear-gradient(145deg, #e1ead8, #afc5af);
+  border: 1px solid #e8f0e169;
+  font: 500 clamp(30px, 4vw, 54px)/1 var(--archive-serif);
+}
+.profile-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: inherit;
+}
+.portrait-camera {
+  position: absolute;
+  bottom: -4px;
+  right: -4px;
+  padding: 5px;
+  border: 1px solid #698475;
+  border-radius: 8px;
+  background: #304c40;
+  color: #eff4ed;
+}
+.profile-intro {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.profile-generation {
+  color: #c9deca;
+  font-size: 13px;
+  font-weight: 650;
+  margin: 0 0 5px;
+}
+.profile h1 {
+  margin: 0;
+  font: 500 clamp(34px, 4.5vw, 68px)/1.06 var(--archive-serif);
+  letter-spacing: -0.045em;
+  overflow-wrap: anywhere;
+}
+.profile-vitals {
+  margin-top: 10px;
+  gap: 7px 16px;
+  flex-wrap: wrap;
+  color: #d7e6dc;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.profile-vitals span {
+  gap: 5px;
+  min-width: 0;
+}
+.profile-vitals a {
+  text-decoration: underline;
+}
+.profile-vitals svg,
+.profile-section-title svg {
+  flex-shrink: 0;
+}
+.profile-status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #bcc6c1;
+}
+.profile-status[data-living="true"]::before {
+  background: #98d3a9;
+}
+.profile-actions {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.profile-hero .btn {
+  color: #f1f4eb;
+  background: #263f35;
+  border-color: #66806e;
+}
+.profile-hero .btn:hover {
+  background: #365044;
+}
+.profile-hero .btn-primary {
+  background: #dce9ce;
+  color: #23392a;
+  border-color: #dce9ce;
+}
+.profile-hero .btn-primary:hover {
+  background: #ecf3e5;
+}
+.profile-sections {
+  flex-wrap: wrap;
+  gap: 3px 18px;
+  padding: 12px 0;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--color-border);
+}
+.profile-sections a {
+  padding: 5px 2px;
+  color: var(--color-muted);
+  font-size: 13px;
+  font-weight: 650;
+}
+.profile-sections a:hover {
+  color: var(--color-text);
+  text-decoration: underline;
+}
+.profile [id] {
+  scroll-margin-block-start: 14px;
+}
+.profile-column,
+.profile-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.profile-section-title {
+  gap: 9px;
+}
+.profile-section-title svg {
+  color: var(--color-primary);
+}
+.profile .section-stack h2,
+.gallery-page .gallery-heading h1,
+.gallery-page > h2 {
+  font-family: var(--archive-serif);
+  font-weight: 550;
+  font-size: clamp(21px, 2vw, 27px);
+  line-height: 1.2;
+}
+.profile-summary {
+  gap: 8px;
+}
+.profile-summary > button {
+  align-self: flex-start;
+}
+.profile-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+  gap: 16px 20px;
+  margin: 0;
+}
+.profile-facts dt,
+.profile-notes h3,
+.profile-missing,
+.media-subheading small {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+.profile-facts dd {
+  margin: 3px 0 0;
+  font-weight: 600;
+}
+.profile-notes {
+  border-left: 2px solid var(--color-border-strong);
+  padding-left: 14px;
+}
+.profile-notes h3 {
+  margin: 0 0 4px;
+  font-weight: 650;
+}
+.profile-notes p {
+  white-space: pre-wrap;
+}
+.profile-missing {
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border);
+}
+.profile-missing summary,
+.kinship-details summary,
+.gallery-page summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.profile-missing p {
+  margin: 5px 0;
+}
+.profile-family-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.profile-family-list li,
+.profile-family-list a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.profile-family-list li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.profile-family-list li:last-child {
+  border-bottom: 0;
+}
+.profile-family-list a {
+  flex: 1;
+}
+.relative-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  aspect-ratio: 1;
+  border-radius: 9px;
+  font: 600 16px var(--archive-serif);
+  background: var(--color-surface-2);
+  color: var(--color-primary);
+}
+.profile-family-list strong,
+.profile-family-list small {
+  display: block;
+}
+.profile-family-list strong {
+  font-size: 14px;
+}
+.profile-family-list small {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+.kinship-details[open] summary {
+  margin-bottom: 12px;
+}
+@media (max-width: 600px) {
+  .profile-identity {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px;
+  }
+  .profile-portrait {
+    width: 58px;
+    border-radius: 12px;
+  }
+  .profile-edit {
+    grid-column: 1/-1;
+    justify-self: start;
+  }
+  .profile-intro h1 {
+    font-size: clamp(27px, 7vw, 38px);
+  }
+  .profile-sections {
+    gap: 0 12px;
+  }
+  .profile-sections a {
+    padding-block: 8px;
+  }
+  .profile-actions .btn {
+    font-size: 12px;
+    padding: 7px 9px;
+  }
+  .profile-hero {
+    padding: 16px;
+  }
+}
+@media print {
+  .profile-hero,
+  .profile-main,
+  .profile-sidebar > #family,
+  .kinship-details {
+    display: none !important;
+  }
+}
