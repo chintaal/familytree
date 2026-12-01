@@ -3,16 +3,14 @@ import {
   CalendarDays,
   History,
   BadgeCheck,
-  ChartPie,
-  Fan,
   GitFork,
+  Images,
   LayoutDashboard,
   LayoutGrid,
   LayoutPanelTop,
   Link2,
   Moon,
   Network,
-  Orbit,
   Package,
   Pencil,
   Plus,
@@ -31,15 +29,13 @@ import {
 export const Icons = {
   heritage: CalendarDays,
   history: History,
+  gallery: Images,
   logo: TreeDeciduous,
   studio: LayoutPanelTop,
   graph: Network,
   tree: TreeDeciduous,
   pedigree: GitFork,
   grid: LayoutGrid,
-  fan: Fan,
-  sunburst: ChartPie,
-  clusters: Orbit,
   people: Users,
   relate: Link2,
   quality: BadgeCheck,
@@ -86,33 +82,13 @@ export function IconLabel({
   );
 }
 
-export function PageHeading({
-  name,
-  children,
-  size = 22,
-}: {
-  name: AppIconName;
-  children: React.ReactNode;
-  size?: number;
-}) {
+export function PageHeading({ name, children }: { name: AppIconName; children: React.ReactNode }) {
   return (
-    <h1
-      style={{
-        margin: 0,
-        fontSize: size,
-        display: "flex",
-        alignItems: "center",
-        gap: 10,
-        fontWeight: 700,
-      }}
-    >
-      <Icon
-        name={name}
-        size={size}
-        strokeWidth={1.65}
-        style={{ color: "var(--color-primary)", flexShrink: 0 }}
-      />
-      {children}
+    <h1 className="workspace-heading">
+      <span className="workspace-heading-icon">
+        <Icon name={name} size={23} strokeWidth={1.65} />
+      </span>
+      <span>{children}</span>
     </h1>
   );
 }

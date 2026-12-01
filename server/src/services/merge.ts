@@ -32,9 +32,13 @@ export function mergePlan(
     source = getPerson(sourcePid);
   if (!target || !source) throw new Error("Both people must exist");
   const merged = { ...target };
-  if(familyLinks(sourcePid).some(link=>link.parentPid===targetPid || link.childPid===targetPid))
+  if (
+    familyLinks(sourcePid).some(
+      (link) => link.parentPid === targetPid || link.childPid === targetPid,
+    )
+  )
     throw new Error("Cannot merge people connected by a recorded parent or guardian link");
-  const conflicts: MergePlan["conflicts"] = portraitConflict(sourcePid,targetPid);
+  const conflicts: MergePlan["conflicts"] = portraitConflict(sourcePid, targetPid);
   const empty = (v: unknown) => v === null || v === "" || v === "U";
   for (const key of FIELDS) {
     if (choices[key] === "source" || (empty(target[key]) && !empty(source[key])))
@@ -42,16 +46,24 @@ export function mergePlan(
     if (!empty(target[key]) && !empty(source[key]) && target[key] !== source[key])
       conflicts.push({ field: key, target: target[key], source: source[key] });
   }
-  const customValues:PersonCustomField[]=[];
-  const targetValues = new Map(personCustomFields(targetPid).map(field=>[field.id,field.value]));
-  for(const field of personCustomFields(sourcePid)) {
-    if(field.value===null) continue;
-    const current=targetValues.get(field.id) ?? null;
-    const key="custom."+field.id;
-    const display=(value:unknown)=>field.options.find(option=>option.id===value)?.label ?? value;
-    if(current!==null && current!==field.value)
-      conflicts.push({field:key,label:field.name,target:display(current),source:display(field.value)});
-    if(current===null || choices[key]==="source") customValues.push(field);
+  const customValues: PersonCustomField[] = [];
+  const targetValues = new Map(
+    personCustomFields(targetPid).map((field) => [field.id, field.value]),
+  );
+  for (const field of personCustomFields(sourcePid)) {
+    if (field.value === null) continue;
+    const current = targetValues.get(field.id) ?? null;
+    const key = "custom." + field.id;
+    const display = (value: unknown) =>
+      field.options.find((option) => option.id === value)?.label ?? value;
+    if (current !== null && current !== field.value)
+      conflicts.push({
+        field: key,
+        label: field.name,
+        target: display(current),
+        source: display(field.value),
+      });
+    if (current === null || choices[key] === "source") customValues.push(field);
   }
   const people = allPersons()
     .filter((p) => p.pid !== sourcePid)
@@ -113,9 +125,9 @@ export function mergePeople(
       ? [{ ...citation, pid }]
       : [];
   });
-  for(const field of plan.customValues) setFieldValue(targetPid,field,field.value);
-  moveLifeRecords(sourcePid,targetPid);
-  mergePhotoReferences(sourcePid,targetPid,choices.portrait==="source");
+  for (const field of plan.customValues) setFieldValue(targetPid, field, field.value);
+  moveLifeRecords(sourcePid, targetPid);
+  mergePhotoReferences(sourcePid, targetPid, choices.portrait === "source");
   storeMergedPeople(plan.people, sourcePid, targetPid);
   deletePerson(sourcePid);
   for (const citation of retained) saveCitation(citation);

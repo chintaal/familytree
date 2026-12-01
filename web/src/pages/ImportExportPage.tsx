@@ -24,6 +24,8 @@ import { api } from "../lib/api.ts";
 import { PageHeading } from "../components/icons.tsx";
 import "./ImportExportPage.css";
 
+const peopleLabel = (count: number) => (count === 1 ? "person" : "people");
+
 const FORMATS: {
   format: TransferFormat;
   title: string;
@@ -223,7 +225,9 @@ export function ImportExportPage() {
 
       <section className="card transfer-section" aria-labelledby="import-title" aria-busy={busy}>
         <div className="transfer-section-head">
-          <span className="transfer-step">1</span>
+          <span className="transfer-section-icon">
+            <FileUp size={17} aria-hidden="true" />
+          </span>
           <div>
             <h2 id="import-title">Import family data</h2>
             <p>Choose a file, review the preview, then import.</p>
@@ -416,7 +420,11 @@ export function ImportExportPage() {
                   <Metric label="Rows skipped" value={preview.report.skippedRows ?? 0} />
                 </div>
                 <details className="transfer-details">
-                  <summary>Preview the first {preview.sample.length} people</summary>
+                  <summary>
+                    {preview.sample.length === 1
+                      ? "Preview the person"
+                      : `Preview the first ${preview.sample.length} people`}
+                  </summary>
                   <div className="transfer-table-wrap">
                     <table>
                       <thead>
@@ -474,8 +482,8 @@ export function ImportExportPage() {
                 {updates
                   ? "Apply changes by exact Person ID"
                   : preview.currentPersons
-                    ? `Replace ${preview.currentPersons.toLocaleString()} current people with ${preview.report.persons.toLocaleString()} people`
-                    : `Import ${preview.report.persons.toLocaleString()} people into your family`}
+                    ? `Replace ${preview.currentPersons.toLocaleString()} current ${peopleLabel(preview.currentPersons)} with ${preview.report.persons.toLocaleString()} ${peopleLabel(preview.report.persons)}`
+                    : `Import ${preview.report.persons.toLocaleString()} ${peopleLabel(preview.report.persons)} into your family`}
               </strong>
               <p>
                 {updates
@@ -595,7 +603,9 @@ export function ImportExportPage() {
 
       <section className="card transfer-section" aria-labelledby="export-title">
         <div className="transfer-section-head">
-          <span className="transfer-step">2</span>
+          <span className="transfer-section-icon">
+            <Download size={17} aria-hidden="true" />
+          </span>
           <div>
             <h2 id="export-title">Export your family</h2>
             <p>Download all people and relationships in the format you need.</p>

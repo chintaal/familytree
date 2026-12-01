@@ -57,8 +57,8 @@ See [setup and troubleshooting](docs/development.md).
 
 ## What it does
 
-- **Studio:** graph, descendant tree, pedigree, data grid, ancestor fan, descendant
-  sunburst, and family galaxy views.
+- **Studio:** customizable family trees with Branches, Hourglass, Descendants,
+  and Ancestors presets, plus graph, pedigree, and grid views.
 - **Overview:** totals, generation pyramid, branch matrix, and quality snapshot.
 - **People:** search/filter, add/edit/delete, profiles, relatives, and studio links.
 - **How Related? / Cousins:** kinship labels, connecting paths, degree/removal groups.
@@ -70,7 +70,7 @@ See [setup and troubleshooting](docs/development.md).
 - **Genealogy evidence:** [reusable sources and citations](docs/citations.md) for
   birth details and parent links, with optional links to existing attachments.
 
-Keyboard: `⌘K` / `Ctrl+K` command palette, `?` shortcut help, `1–7` switch Studio views.
+Keyboard: `⌘K` / `Ctrl+K` command palette, `?` shortcut help, `1–4` switch Studio views.
 
 ## Repository
 

@@ -177,6 +177,8 @@ export const api = {
   subtreeStats: (pid: string) => get<SubtreeStats>(`/subtree/${pid}/stats`),
   createPerson: (p: Partial<Person>) => send<PersonView>("/persons", "POST", p),
   updatePerson: (pid: string, p: Partial<Person>) => send<PersonView>(`/persons/${pid}`, "PUT", p),
+  patchPerson: (pid: string, changes: Partial<Person>, previous: Partial<Person>) =>
+    send<PersonView>(`/persons/${enc(pid)}`, "PATCH", { changes, previous }),
   deletePerson: (pid: string) => send<{ deleted: boolean }>(`/persons/${pid}`, "DELETE"),
   tree: (pid: string, depth = 6) => get<TreeNode>(`/tree/${pid}?depth=${depth}`),
   ancestors: (pid: string, gen = 6) => get<AncestorNode>(`/ancestors/${pid}?gen=${gen}`),

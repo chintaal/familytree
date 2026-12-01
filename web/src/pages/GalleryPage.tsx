@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Images } from "lucide-react";
+import { Search, SlidersHorizontal } from "lucide-react";
 import { api, photoApi } from "../lib/api.ts";
 import { PhotoCollection } from "../components/PhotoCollection.tsx";
 import { QueryError, MutationError } from "../components/QueryState.tsx";
+import { PageHeading } from "../components/icons.tsx";
 
 function decade(taken: string) {
   const year = taken.match(/(?:^|\D)(\d{4})(?:\D|$)/)?.[1];
@@ -25,6 +26,8 @@ export function GalleryPage() {
     query = params.get("q") ?? "",
     missing = params.get("missing") === "1";
   const [newTitle, setNewTitle] = useState("");
+  const activeFilters = [person, album, event, place, era, missing].filter(Boolean).length;
+  const [filtersOpen, setFiltersOpen] = useState(activeFilters > 0);
   const update = (key: string, value: string) =>
     setParams(
       (prev) => {
@@ -84,95 +87,109 @@ export function GalleryPage() {
   const selectedAlbum = albums.data?.find((a) => a.id === album);
   return (
     <div className="page-stack gallery-page">
-      <header className="gallery-heading">
-        <Images aria-hidden="true" />
-        <h1>Family gallery</h1>
-      </header>
+      <PageHeading name="gallery">Family gallery</PageHeading>
       <section className="card section-stack" aria-label="Gallery filters">
-        <div className="gallery-filters">
-          <label className="field">
-            <span>Search photos</span>
+        <div className="gallery-toolbar">
+          <label className="directory-search">
+            <Search size={17} aria-hidden="true" />
             <input
               type="search"
-              className="input"
+              aria-label="Search photos"
+              placeholder="Search photos"
               value={query}
               onChange={(e) => update("q", e.target.value)}
             />
           </label>
-          <label className="field">
-            <span>Person</span>
-            <select
-              className="input"
-              value={person}
-              onChange={(e) => update("person", e.target.value)}
-            >
-              <option value="">All people</option>
-              {people.data?.map((p) => (
-                <option key={p.pid} value={p.pid}>
-                  {p.name} · {p.pid}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>Album</span>
-            <select
-              className="input"
-              value={album}
-              onChange={(e) => update("album", e.target.value)}
-            >
-              <option value="">All albums</option>
-              {albums.data?.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.title}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>Event</span>
-            <select
-              className="input"
-              value={event}
-              onChange={(e) => update("event", e.target.value)}
-            >
-              <option value="">All events</option>
-              {events.data?.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.title || e.kind} · {e.pid}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>Place</span>
-            <select
-              className="input"
-              value={place}
-              onChange={(e) => update("place", e.target.value)}
-            >
-              <option value="">All places</option>
-              {places.map((p) => (
-                <option key={p}>{p}</option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>Decade taken</span>
-            <select
-              className="input"
-              value={era}
-              onChange={(e) => update("decade", e.target.value)}
-            >
-              <option value="">All dates</option>
-              {decades.map((d) => (
-                <option key={d}>{d}</option>
-              ))}
-            </select>
-          </label>
+          <button
+            className="btn"
+            aria-expanded={filtersOpen}
+            aria-controls="gallery-filters"
+            onClick={() => setFiltersOpen(!filtersOpen)}
+          >
+            <SlidersHorizontal size={16} aria-hidden="true" />
+            Filters{activeFilters > 0 && <span className="chip">{activeFilters}</span>}
+          </button>
+          {(activeFilters > 0 || query) && (
+            <button className="btn btn-sm" onClick={() => setParams({})}>
+              Clear filters
+            </button>
+          )}
         </div>
-        <div className="form-row">
-          <label>
+        <div id="gallery-filters" className="gallery-filter-panel" hidden={!filtersOpen}>
+          <div className="gallery-filters">
+            <label className="field">
+              <span>Person</span>
+              <select
+                className="input"
+                value={person}
+                onChange={(e) => update("person", e.target.value)}
+              >
+                <option value="">All people</option>
+                {people.data?.map((p) => (
+                  <option key={p.pid} value={p.pid}>
+                    {p.name} · {p.pid}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Album</span>
+              <select
+                className="input"
+                value={album}
+                onChange={(e) => update("album", e.target.value)}
+              >
+                <option value="">All albums</option>
+                {albums.data?.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Event</span>
+              <select
+                className="input"
+                value={event}
+                onChange={(e) => update("event", e.target.value)}
+              >
+                <option value="">All events</option>
+                {events.data?.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.title || e.kind} · {e.pid}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Place</span>
+              <select
+                className="input"
+                value={place}
+                onChange={(e) => update("place", e.target.value)}
+              >
+                <option value="">All places</option>
+                {places.map((p) => (
+                  <option key={p}>{p}</option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Decade taken</span>
+              <select
+                className="input"
+                value={era}
+                onChange={(e) => update("decade", e.target.value)}
+              >
+                <option value="">All dates</option>
+                {decades.map((d) => (
+                  <option key={d}>{d}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <label className="gallery-description-filter">
             <input
               type="checkbox"
               checked={missing}
@@ -180,11 +197,6 @@ export function GalleryPage() {
             />{" "}
             Missing accessible description
           </label>
-          {params.size > 0 && (
-            <button className="btn btn-sm" onClick={() => setParams({})}>
-              Clear filters
-            </button>
-          )}
         </div>
         <details>
           <summary>Manage albums</summary>

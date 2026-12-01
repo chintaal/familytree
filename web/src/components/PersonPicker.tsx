@@ -42,10 +42,16 @@ export function PersonPicker({
     queryFn: () => api.persons(debounced),
     enabled: open && debounced.trim().length > 0,
   });
+  const { data: selected } = useQuery({
+    queryKey: ["person", value],
+    queryFn: () => api.person(value!),
+    enabled: !!value && !valueName,
+  });
 
   const results = (data ?? []).filter((p) => p.pid !== excludePid).slice(0, 8);
 
   if (value) {
+    const name = valueName || selected?.name;
     return (
       <div
         className="input"
@@ -60,9 +66,9 @@ export function PersonPicker({
             textOverflow: "ellipsis",
           }}
         >
-          {valueName || value}
+          {name || value}
         </span>
-        <span style={{ fontSize: 11, color: "var(--color-faint)" }}>{value}</span>
+        {name && <span style={{ fontSize: 11, color: "var(--color-faint)" }}>{value}</span>}
         <button
           type="button"
           className="icon-btn"

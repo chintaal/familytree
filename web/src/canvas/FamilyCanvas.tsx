@@ -12,6 +12,7 @@ import {
   useNodesState,
   useEdgesState,
   useReactFlow,
+  useStore,
   type Node,
   type Edge,
 } from "@xyflow/react";
@@ -22,7 +23,9 @@ import { toPng } from "html-to-image";
 import { ImageDown } from "lucide-react";
 import { PersonNode } from "./PersonNode.tsx";
 import { MarriageEdge } from "./MarriageEdge.tsx";
-import { layoutFlow, type Dir, type PersonNodeData } from "./layout.ts";
+import { MarriageChildEdge } from "./MarriageChildEdge.tsx";
+import { connectChildrenToMarriage, isMarriageChildLink } from "./marriageChildren.ts";
+import { layoutFlow, type Dir, type PersonNodeData, type TreeLayoutOptions } from "./layout.ts";
 import { layoutBinary } from "./binaryLayout.ts";
 import { computeLineage, neighborhoodOf, type FlowModel } from "./model.ts";
 import { useViewPrefsOrDefault } from "../lib/viewPrefs.ts";
@@ -35,7 +38,7 @@ const HOVER_NODE_LIMIT = 800;
 const ANIMATE_NODE_LIMIT = 800;
 
 const nodeTypes = { person: PersonNode };
-const edgeTypes = { marriage: MarriageEdge };
+const edgeTypes = { marriage: MarriageEdge, "marriage-child": MarriageChildEdge };
 
 interface Props {
   model: FlowModel;
@@ -47,8 +50,8 @@ interface Props {
   onRelate?: (a: string, b: string) => void;
   /** Emphasize edges (relationship path view). */
   highlightPath?: boolean;
-  /** Use binary-tree layout (tree & pedigree) instead of dagre. */
   layoutMode?: "dagre" | "binary";
+  treeLayout?: TreeLayoutOptions;
   /** Required when layoutMode is binary. */
   ancestorMode?: boolean;
   /** Filename stem for PNG export. */
@@ -67,13 +70,17 @@ function Inner({
   onRelate,
   highlightPath,
   layoutMode = "dagre",
+  treeLayout,
   ancestorMode = false,
   exportName = "family-chart",
   focusSet,
 }: Props) {
   const rf = useReactFlow();
+  const viewportWidth = useStore((state) => state.width);
+  const viewportHeight = useStore((state) => state.height);
   const wrapRef = useRef<HTMLDivElement>(null);
   const { prefs, nodeDims } = useViewPrefsOrDefault();
+  const { branchSpacing, reverse } = treeLayout ?? {};
   const { data: portraits } = useQuery({
     queryKey: ["chart-portraits"],
     queryFn: photoApi.chartPortraits,
@@ -127,6 +134,7 @@ function Inner({
       highlightPath,
       prefs.colorBy,
       maxGeneration,
+      branchSpacing ? { branchSpacing, reverse } : undefined,
     );
   }, [
     model,
@@ -136,6 +144,8 @@ function Inner({
     ancestorMode,
     prefs.spacing,
     prefs.branchGap,
+    branchSpacing,
+    reverse,
     prefs.treeArc,
     prefs.showCouples,
     prefs.showDates,
@@ -182,30 +192,36 @@ function Inner({
   }, [hoverId, lineage, model]);
 
   const dimSet = lineage ?? hoverSet;
+  const displayEdges = useMemo(
+    () =>
+      branchSpacing && prefs.treeChildConnection === "marriage"
+        ? connectChildrenToMarriage(laid.edges, reverse ?? false, prefs.connectorStyle)
+        : laid.edges,
+    [branchSpacing, reverse, prefs.treeChildConnection, prefs.connectorStyle, laid.edges],
+  );
 
   useEffect(() => {
     setNodes(laid.nodes);
-    setEdges(laid.edges);
-    const id = requestAnimationFrame(() =>
-      rf.fitView({ padding: 0.22, duration: 450, minZoom: 0.4, maxZoom: 1.4 }),
-    );
-    return () => cancelAnimationFrame(id);
-  }, [laid, rf, setNodes, setEdges]);
+  }, [laid, setNodes]);
 
-  // Centering only reacts to the selection itself (and relayouts) — never to hover.
+  // The inspector changes the measured canvas size. Center only after that size reaches React Flow.
   useEffect(() => {
-    if (!selectedId) return;
-    const n = rf.getNode(selectedId);
-    if (n) {
-      const d = n.data as PersonNodeData;
-      const nw = d.nodeW ?? nodeDims.w;
-      const nh = d.nodeH ?? nodeDims.h;
-      rf.setCenter(n.position.x + nw / 2, n.position.y + nh / 2, {
-        zoom: Math.max(1, rf.getZoom()),
-        duration: 500,
+    if (!viewportWidth || !viewportHeight) return;
+    const frame = requestAnimationFrame(() => {
+      const selected = selectedId ? rf.getNode(selectedId) : undefined;
+      if (!selected) {
+        void rf.fitView({ padding: 0.22, minZoom: 0.1, maxZoom: 1.4 });
+        return;
+      }
+      const data = selected.data as PersonNodeData;
+      const width = data.nodeW ?? nodeDims.w;
+      const height = data.nodeH ?? nodeDims.h;
+      void rf.setCenter(selected.position.x + width / 2, selected.position.y + height / 2, {
+        zoom: Math.min(Math.max(1, rf.getZoom()), viewportWidth / (width + 24)),
       });
-    }
-  }, [selectedId, laid, rf, nodeDims]);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [laid, nodeDims, rf, selectedId, viewportHeight, viewportWidth]);
 
   // Selection + dim (lineage or hover) emphasis. Nodes are patched in place (keeps
   // dragged positions); edges are rebuilt from the layout so style overrides reset.
@@ -219,19 +235,39 @@ function Inner({
       })),
     );
     setEdges(
-      laid.edges.map((e) => {
-        if (!dimSet) return e;
-        if (dimSet.edges.has(e.id)) {
+      displayEdges.map((e) => {
+        const joined = isMarriageChildLink(e);
+        const type =
+          !joined && e.data?.kind === "parent" && prefs.connectorStyle !== "elbow"
+            ? prefs.connectorStyle === "curved"
+              ? "default"
+              : "straight"
+            : e.type;
+        if (!dimSet) return { ...e, type };
+        if (
+          dimSet.edges.has(e.id) ||
+          (joined && e.data?.parentEdgeIds.some((id) => dimSet.edges.has(id)))
+        ) {
           return {
             ...e,
+            type,
             zIndex: 3,
             style: { ...e.style, stroke: "var(--color-primary)", strokeWidth: 2.4 },
           };
         }
-        return { ...e, className: "ft-dim" };
+        return { ...e, type, className: "ft-dim" };
       }),
     );
-  }, [selectedId, dimSet, laid, setNodes, setEdges, portraitUrls]);
+  }, [
+    selectedId,
+    dimSet,
+    laid.nodes,
+    displayEdges,
+    setNodes,
+    setEdges,
+    portraitUrls,
+    prefs.connectorStyle,
+  ]);
 
   const [exportError, setExportError] = useState<string | null>(null);
   const exportPng = useCallback(
@@ -301,7 +337,17 @@ function Inner({
     <div
       ref={wrapRef}
       className={"ft-chart-canvas " + (animated ? "ft-canvas-animated" : "")}
+      data-node-shape={prefs.nodeShape}
+      data-node-finish={prefs.nodeFinish}
       style={{ width: "100%", height: "100%" }}
+      onKeyDownCapture={(event) => {
+        if (!branchSpacing || !["Enter", " "].includes(event.key)) return;
+        const target = event.target as HTMLElement;
+        if (!target.classList.contains("react-flow__node") || !target.dataset.id) return;
+        event.preventDefault();
+        event.stopPropagation();
+        onSelect(target.dataset.id);
+      }}
     >
       {exportError && (
         <div

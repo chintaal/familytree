@@ -10,6 +10,7 @@ import {
   type ColorBy,
 } from "../lib/viewPrefs.ts";
 import { HoverTip } from "./HoverTip.tsx";
+import { TREE_PRESETS, type TreePreset, type TreePresetPrefs } from "../lib/treePresets.ts";
 
 function Toggle({
   label,
@@ -83,11 +84,13 @@ function RangeRow({
 
 function SegRow<K extends string>({
   label,
+  hint,
   value,
   options,
   onChange,
 }: {
   label: string;
+  hint?: string;
   value: K;
   options: { id: K; label: string }[];
   onChange: (v: K) => void;
@@ -95,7 +98,8 @@ function SegRow<K extends string>({
   return (
     <div className="view-menu-row view-menu-row-col">
       <span className="view-menu-label">{label}</span>
-      <div className="seg" style={{ width: "100%" }}>
+      {hint && <span className="view-menu-hint">{hint}</span>}
+      <div className="seg" role="group" aria-label={label} style={{ width: "100%" }}>
         {options.map((o) => (
           <button
             key={o.id}
@@ -113,7 +117,13 @@ function SegRow<K extends string>({
   );
 }
 
-export function ViewMenu({ showDepth }: { showDepth?: boolean }) {
+export function ViewMenu({
+  showDepth,
+  treePreset,
+}: {
+  showDepth?: boolean;
+  treePreset?: TreePreset;
+}) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -136,19 +146,31 @@ export function ViewMenu({ showDepth }: { showDepth?: boolean }) {
         </button>
       </HoverTip>
 
-      {open && <ChartSettings showDepth={showDepth} onClose={() => setOpen(false)} />}
+      {open && (
+        <ChartSettings
+          showDepth={showDepth}
+          treePreset={treePreset}
+          onClose={() => setOpen(false)}
+        />
+      )}
     </div>
   );
 }
 
 export function ChartSettings({
   showDepth,
+  treePreset,
   onClose,
 }: {
   showDepth?: boolean;
+  treePreset?: TreePreset;
   onClose: () => void;
 }) {
-  const { prefs, setPrefs: patch, resetPrefs } = useViewPrefs();
+  const { prefs, setPrefs: patch, setTreePrefs, resetPrefs } = useViewPrefs();
+  const tree = prefs.treeViews[treePreset ?? "branches"];
+  const patchTree = (values: Partial<TreePresetPrefs>) => {
+    if (treePreset) setTreePrefs(treePreset, values);
+  };
   const [params, setParams] = useSearchParams();
   function syncColor(color: ColorBy) {
     if (!params.has("color")) return;
@@ -156,7 +178,9 @@ export function ChartSettings({
     next.set("color", color);
     setParams(next, { replace: true });
   }
-  const [section, setSection] = useState("Person cards");
+  const [section, setSection] = useState(treePreset ? "Family branches" : "Person cards");
+  const sections = ["Person cards", "Canvas", "Layout"];
+  if (treePreset) sections.unshift("Family branches");
   return (
     <Modal className="chart-settings" titleId="chart-settings-title" onClose={onClose}>
       <div className="dialog-heading">
@@ -167,7 +191,7 @@ export function ChartSettings({
       </div>
       <p className="view-menu-hint">Changes apply immediately and are saved in this browser.</p>
       <div className="seg settings-sections" role="group" aria-label="Settings sections">
-        {["Person cards", "Canvas", "Layout"].map((name) => (
+        {sections.map((name) => (
           <button
             key={name}
             className={"seg-item" + (section === name ? " active" : "")}
@@ -179,6 +203,53 @@ export function ChartSettings({
         ))}
       </div>
       <section className="chart-settings-body" aria-label={section}>
+        {section === "Family branches" && treePreset && (
+          <>
+            <p className="view-menu-hint">
+              Branch and layout settings are saved separately for {TREE_PRESETS[treePreset].label}.
+            </p>
+            <Toggle
+              label="Show spouses"
+              hint="Show cards for recorded spouses and partners."
+              checked={tree.showSpouses}
+              onChange={(showSpouses) => patchTree({ showSpouses })}
+            />
+            {tree.showSpouses && (
+              <Toggle
+                label="Show spouses’ family branches"
+                hint="Include the ancestors, descendants, and relatives of each partner of the focus person."
+                checked={tree.showSpouseBranches}
+                onChange={(showSpouseBranches) => patchTree({ showSpouseBranches })}
+              />
+            )}
+            <RangeRow
+              label="Ancestor generations"
+              value={tree.ancestorDepth}
+              min={0}
+              max={8}
+              step={1}
+              format={(v) => (v === 0 ? "Hidden" : String(v))}
+              onChange={(ancestorDepth) => patchTree({ ancestorDepth })}
+            />
+            <RangeRow
+              label="Descendant generations"
+              value={tree.descendantDepth}
+              min={0}
+              max={8}
+              step={1}
+              format={(v) => (v === 0 ? "Hidden" : String(v))}
+              onChange={(descendantDepth) => patchTree({ descendantDepth })}
+            />
+            {tree.ancestorDepth > 0 && (
+              <Toggle
+                label="Show siblings and cousins"
+                hint="One ancestor generation includes siblings; two adds first cousins. More generations reach farther."
+                checked={tree.showCollateral}
+                onChange={(showCollateral) => patchTree({ showCollateral })}
+              />
+            )}
+          </>
+        )}
         {section === "Person cards" && (
           <>
             <Toggle
@@ -196,6 +267,27 @@ export function ChartSettings({
                 { id: "large", label: "Large" },
               ]}
               onChange={(nodeSize) => patch({ nodeSize })}
+            />
+
+            <SegRow
+              label="Card shape"
+              value={prefs.nodeShape}
+              options={[
+                { id: "rounded", label: "Rounded" },
+                { id: "square", label: "Square corners" },
+                { id: "pill", label: "Pill" },
+              ]}
+              onChange={(nodeShape) => patch({ nodeShape })}
+            />
+            <SegRow
+              label="Card finish"
+              value={prefs.nodeFinish}
+              options={[
+                { id: "paper", label: "Paper" },
+                { id: "tinted", label: "Tinted" },
+                { id: "outline", label: "Outline" },
+              ]}
+              onChange={(nodeFinish) => patch({ nodeFinish })}
             />
 
             <SegRow<ColorBy>
@@ -253,6 +345,50 @@ export function ChartSettings({
         )}
         {section === "Layout" && (
           <>
+            {treePreset && (
+              <>
+                <SegRow
+                  label="Branch spacing"
+                  hint="Separated and Wide give each family branch its own space across generations."
+                  value={tree.branchSpacing}
+                  options={[
+                    { id: "compact", label: "Compact" },
+                    { id: "separated", label: "Separated" },
+                    { id: "wide", label: "Wide" },
+                  ]}
+                  onChange={(branchSpacing) => patchTree({ branchSpacing })}
+                />
+                <SegRow
+                  label="Direction"
+                  value={tree.direction}
+                  options={[
+                    { id: "TB", label: "Top to bottom" },
+                    { id: "LR", label: "Left to right" },
+                  ]}
+                  onChange={(direction) => patchTree({ direction })}
+                />
+                <SegRow
+                  label="Connect children to"
+                  hint="Use one link from the marriage line when both parents have a visible marriage, or draw a link to each parent."
+                  value={prefs.treeChildConnection}
+                  options={[
+                    { id: "marriage", label: "Marriage line" },
+                    { id: "parents", label: "Each parent" },
+                  ]}
+                  onChange={(treeChildConnection) => patch({ treeChildConnection })}
+                />
+              </>
+            )}
+            <SegRow
+              label="Parent connectors"
+              value={prefs.connectorStyle}
+              options={[
+                { id: "elbow", label: "Elbow" },
+                { id: "curved", label: "Curved" },
+                { id: "straight", label: "Straight" },
+              ]}
+              onChange={(connectorStyle) => patch({ connectorStyle })}
+            />
             <RangeRow
               label="Layout spacing"
               value={prefs.spacing}
@@ -263,7 +399,7 @@ export function ChartSettings({
               onChange={(spacing) => patch({ spacing })}
             />
 
-            {showDepth && (
+            {showDepth && !treePreset && (
               <>
                 <RangeRow
                   label="Tree depth"

@@ -7,6 +7,7 @@ import type { Birthday, PlaceGroup } from "@ft/shared";
 import land from "../assets/world-land.json";
 import { api } from "../lib/api.ts";
 import { MutationError, QueryError } from "../components/QueryState.tsx";
+import { PageHeading } from "../components/icons.tsx";
 
 const projection = geoEquirectangular()
   .scale(900 / (2 * Math.PI))
@@ -19,12 +20,13 @@ function localToday() {
 
 export function HeritagePage() {
   const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") ?? "timeline";
+  const views = ["timeline", "places", "birthdays", "sources"] as const;
+  const tab = views.find((view) => view === params.get("tab")) ?? "timeline";
   return (
     <div className="page-stack" style={{ maxWidth: 1200 }}>
-      <h1>Family heritage</h1>
-      <div className="seg no-print" style={{ alignSelf: "flex-start" }}>
-        {["timeline", "places", "birthdays", "sources"].map((id) => (
+      <PageHeading name="heritage">Family heritage</PageHeading>
+      <div className="seg heritage-views no-print" role="group" aria-label="Heritage views">
+        {views.map((id) => (
           <button
             key={id}
             className={`seg-item ${tab === id ? "active" : ""}`}
@@ -35,35 +37,158 @@ export function HeritagePage() {
           </button>
         ))}
       </div>
-      {tab === "places" ? <Places /> : tab === "birthdays" ? <Birthdays /> : tab==="sources" ? <SourceLibrary/> : <Timeline />}
+      {tab === "places" ? (
+        <Places />
+      ) : tab === "birthdays" ? (
+        <Birthdays />
+      ) : tab === "sources" ? (
+        <SourceLibrary />
+      ) : (
+        <Timeline />
+      )}
     </div>
   );
 }
 function Timeline() {
   const query = useQuery({ queryKey: ["chronology"], queryFn: api.chronology });
   const [search, setSearch] = useState("");
-  const entries = query.data?.filter(p=>[p.name,p.place,p.title,p.date,p.endDate].join(" ").toLowerCase().includes(search.toLowerCase()))??[];
-  const dated=entries.filter(e=>e.sortDate),undated=entries.filter(e=>!e.sortDate);
-  return <section className="card section-stack">
-    <div className="section-heading"><h2>Family timeline</h2><button className="btn btn-sm no-print" onClick={()=>window.print()}>Print / PDF</button></div>
-    <input className="input no-print" aria-label="Search timeline" placeholder="Filter by person, event, place or date…" value={search} onChange={e=>setSearch(e.target.value)}/>
-    {query.isError?<QueryError error={query.error} retry={()=>query.refetch()}/>:query.isPending?<p role="status">Loading timeline…</p>:!entries.length?<p className="muted">No matching life events or recorded birth and partnership dates.</p>:null}
-    {[{heading:"Dated events",items:dated},{heading:"Undated or unplaced in time",items:undated}].map(({heading,items})=>items.length>0&&<div key={heading}><h3>{heading}</h3><ol className="timeline-list">{items.map(e=><li key={e.id}><span>{e.date||"Undated"}{e.endDate&&" – "+e.endDate}</span><div><strong>{e.title}</strong> · <Link className="text-link" to={`/person/${encodeURIComponent(e.pid)}?section=life`}>{e.name}</Link>{e.preferred&&" · Preferred account"}{e.place&&<div className="muted">{e.place}</div>}</div></li>)}</ol></div>)}
-  </section>;
+  const entries =
+    query.data?.filter((p) =>
+      [p.name, p.place, p.title, p.date, p.endDate]
+        .join(" ")
+        .toLowerCase()
+        .includes(search.toLowerCase()),
+    ) ?? [];
+  const dated = entries.filter((e) => e.sortDate),
+    undated = entries.filter((e) => !e.sortDate);
+  return (
+    <section className="card section-stack">
+      <div className="section-heading">
+        <h2>Family timeline</h2>
+        <button className="btn btn-sm no-print" onClick={() => window.print()}>
+          Print / PDF
+        </button>
+      </div>
+      <input
+        className="input no-print"
+        aria-label="Search timeline"
+        placeholder="Filter by person, event, place or date…"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+      />
+      {query.isError ? (
+        <QueryError error={query.error} retry={() => query.refetch()} />
+      ) : query.isPending ? (
+        <p role="status">Loading timeline…</p>
+      ) : !entries.length ? (
+        <p className="muted">No matching life events or recorded birth and partnership dates.</p>
+      ) : null}
+      {[
+        { heading: "Dated events", items: dated },
+        { heading: "Undated or unplaced in time", items: undated },
+      ].map(
+        ({ heading, items }) =>
+          items.length > 0 && (
+            <div key={heading}>
+              <h3>{heading}</h3>
+              <ol className="timeline-list">
+                {items.map((e) => (
+                  <li key={e.id}>
+                    <span>
+                      {e.date || "Undated"}
+                      {e.endDate && " – " + e.endDate}
+                    </span>
+                    <div>
+                      <strong>{e.title}</strong> ·{" "}
+                      <Link
+                        className="text-link"
+                        to={`/person/${encodeURIComponent(e.pid)}?section=life`}
+                      >
+                        {e.name}
+                      </Link>
+                      {e.preferred && " · Preferred account"}
+                      {e.place && <div className="muted">{e.place}</div>}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ),
+      )}
+    </section>
+  );
 }
 function SourceLibrary() {
-  const sources=useQuery({queryKey:["sources"],queryFn:api.sources});
-  const [search,setSearch]=useState(""),[selected,setSelected]=useState("");
-  const uses=useQuery({queryKey:["source-uses",selected],queryFn:()=>api.sourceUses(selected),enabled:!!selected});
-  return <section className="card section-stack"><h2>Source library</h2>
-    <input className="input" aria-label="Filter sources" placeholder="Find a title or collection…" value={search} onChange={e=>setSearch(e.target.value)}/>
-    {sources.isPending&&<p role="status">Loading sources…</p>}{sources.isError&&<QueryError error={sources.error} retry={()=>sources.refetch()}/>}
-    {!sources.isPending&&!sources.isError&&!sources.data?.length&&<p className="muted">Add a source from a person’s Evidence section.</p>}
-    {sources.data?.filter(s=>(s.title+" "+s.details).toLowerCase().includes(search.toLowerCase())).map(s=><article className="record-row" key={s.id}>
-      <div className="section-heading"><h3>{s.title}</h3><button className="btn btn-sm" aria-expanded={s.id===selected} onClick={()=>setSelected(s.id===selected?"":s.id)}>{s.id===selected?"Hide references":"View references"}</button></div>
-      {s.details&&<p className="record-text">{s.details}</p>}{s.attachmentId&&<a className="text-link" href={api.fileUrl(s.attachmentId)}>Download source file</a>}
-      {s.id===selected&&(uses.isError?<QueryError error={uses.error} retry={()=>uses.refetch()}/>:uses.isPending?<p>Loading references…</p>:!uses.data.length?<p>No linked claims.</p>:<ul>{uses.data.map(r=><li key={JSON.stringify(r)}><Link className="text-link" to={`/person/${encodeURIComponent(r.pid)}?section=${r.section}`}>{r.name}</Link> · {r.label}{r.locator&&" · "+r.locator}</li>)}</ul>)}
-    </article>)}</section>;
+  const sources = useQuery({ queryKey: ["sources"], queryFn: api.sources });
+  const [search, setSearch] = useState(""),
+    [selected, setSelected] = useState("");
+  const uses = useQuery({
+    queryKey: ["source-uses", selected],
+    queryFn: () => api.sourceUses(selected),
+    enabled: !!selected,
+  });
+  return (
+    <section className="card section-stack">
+      <h2>Source library</h2>
+      <input
+        className="input"
+        aria-label="Filter sources"
+        placeholder="Find a title or collection…"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+      />
+      {sources.isPending && <p role="status">Loading sources…</p>}
+      {sources.isError && <QueryError error={sources.error} retry={() => sources.refetch()} />}
+      {!sources.isPending && !sources.isError && !sources.data?.length && (
+        <p className="muted">Add a source from a person’s Evidence section.</p>
+      )}
+      {sources.data
+        ?.filter((s) => (s.title + " " + s.details).toLowerCase().includes(search.toLowerCase()))
+        .map((s) => (
+          <article className="record-row" key={s.id}>
+            <div className="section-heading">
+              <h3>{s.title}</h3>
+              <button
+                className="btn btn-sm"
+                aria-expanded={s.id === selected}
+                onClick={() => setSelected(s.id === selected ? "" : s.id)}
+              >
+                {s.id === selected ? "Hide references" : "View references"}
+              </button>
+            </div>
+            {s.details && <p className="record-text">{s.details}</p>}
+            {s.attachmentId && (
+              <a className="text-link" href={api.fileUrl(s.attachmentId)}>
+                Download source file
+              </a>
+            )}
+            {s.id === selected &&
+              (uses.isError ? (
+                <QueryError error={uses.error} retry={() => uses.refetch()} />
+              ) : uses.isPending ? (
+                <p>Loading references…</p>
+              ) : !uses.data.length ? (
+                <p>No linked claims.</p>
+              ) : (
+                <ul>
+                  {uses.data.map((r) => (
+                    <li key={JSON.stringify(r)}>
+                      <Link
+                        className="text-link"
+                        to={`/person/${encodeURIComponent(r.pid)}?section=${r.section}`}
+                      >
+                        {r.name}
+                      </Link>{" "}
+                      · {r.label}
+                      {r.locator && " · " + r.locator}
+                    </li>
+                  ))}
+                </ul>
+              ))}
+          </article>
+        ))}
+    </section>
+  );
 }
 function Places() {
   const query = useQuery({ queryKey: ["places"], queryFn: api.places });

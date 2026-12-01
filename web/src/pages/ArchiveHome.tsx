@@ -12,51 +12,49 @@ import {
   Network,
 } from "lucide-react";
 import { api } from "../lib/api.ts";
-import { studioUrl, type StudioView } from "../lib/links.ts";
+import { studioUrl } from "../lib/links.ts";
+import { TREE_PRESETS } from "../lib/treePresets.ts";
 import { useShortcut } from "../lib/shortcuts.ts";
 import { QueryError } from "../components/QueryState.tsx";
 const treePlate = new URL("../assets/archive-tree.jpg", import.meta.url).href;
 
-const chartChoices: { view: StudioView; title: string; description: string }[] = [
-  {
-    view: "tree",
-    title: "Descendant tree",
-    description: "Follow a family through its generations.",
-  },
-  {
-    view: "pedigree",
-    title: "Ancestor chart",
-    description: "Trace parents and earlier generations.",
-  },
-  { view: "fan", title: "Ancestor fan", description: "Read a lineage in concentric rings." },
-];
+const chartChoices = ["branches", "hourglass", "ancestors"] as const;
 
-function ChartPreview({ view }: { view: StudioView }) {
-  if (view === "fan") {
+function ChartPreview({ preset }: { preset: (typeof chartChoices)[number] }) {
+  if (preset === "hourglass") {
     return (
-      <svg viewBox="0 0 240 96" aria-hidden="true" className="chart-specimen specimen-fan">
-        {[0, 1, 2, 3].map((r) =>
-          Array.from({ length: 2 ** r }, (_, i) => {
-            const start = Math.PI + (i * Math.PI) / 2 ** r,
-              end = start + Math.PI / 2 ** r;
-            const point = (radius: number, angle: number) =>
-              `${120 + radius * Math.cos(angle)},${86 + radius * Math.sin(angle)}`;
-            const outer = 17 * (r + 1),
-              inner = 17 * r;
-            return (
-              <path
-                key={r + "-" + i}
-                d={`M${point(inner, start)} L${point(outer, start)} A${outer},${outer} 0 0 1 ${point(outer, end)} L${point(inner, end)} ${inner ? `A${inner},${inner} 0 0 0 ${point(inner, start)}` : ""} Z`}
-                fill={["#815432", "#a77748", "#b78d60", "#ccab86"][(i + r) % 4]}
-              />
-            );
-          }),
-        )}
+      <svg viewBox="0 0 240 96" aria-hidden="true" className="chart-specimen specimen-hourglass">
+        <path
+          d="M34 19 H74 V77 H34 M74 48 H166 M206 19 H166 V77 H206"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.25"
+        />
+        {[
+          [34, 19],
+          [34, 77],
+          [74, 48],
+          [120, 48],
+          [166, 48],
+          [206, 19],
+          [206, 77],
+        ].map(([x, y]) => (
+          <rect
+            key={`${x}-${y}`}
+            x={x - 11}
+            y={y - 5}
+            width="22"
+            height="10"
+            rx="3"
+            fill={x === 120 ? "currentColor" : "var(--specimen-paper)"}
+            stroke="currentColor"
+          />
+        ))}
       </svg>
     );
   }
   const rows =
-    view === "tree"
+    preset === "branches"
       ? [
           [120, 20],
           [76, 47],
@@ -76,11 +74,11 @@ function ChartPreview({ view }: { view: StudioView }) {
           [157, 81],
         ];
   return (
-    <svg viewBox="0 0 240 96" aria-hidden="true" className={"chart-specimen specimen-" + view}>
+    <svg viewBox="0 0 240 96" aria-hidden="true" className={"chart-specimen specimen-" + preset}>
       {rows.slice(1).map(([x, y], i) => {
         const [px, py] = rows[Math.floor(i / 2)];
         const path =
-          view === "tree"
+          preset === "branches"
             ? `M${px},${py} V${(py + y) / 2} H${x} V${y}`
             : `M${px},${py} H${(px + x) / 2} V${y} H${x}`;
         return <path d={path} key={i} fill="none" stroke="currentColor" strokeWidth="1.25" />;
@@ -119,13 +117,6 @@ export function ArchiveHome() {
     navigate,
   ]);
   useShortcut("Studio", "4", "Grid view", () => navigate(studioUrl({ view: "grid" })), [navigate]);
-  useShortcut("Studio", "5", "Fan chart", () => navigate(studioUrl({ view: "fan" })), [navigate]);
-  useShortcut("Studio", "6", "Sunburst", () => navigate(studioUrl({ view: "sunburst" })), [
-    navigate,
-  ]);
-  useShortcut("Studio", "7", "Family galaxy", () => navigate(studioUrl({ view: "clusters" })), [
-    navigate,
-  ]);
   const metrics = [
     { label: "People", value: stats?.total, icon: UsersRound, to: "/data" },
     {
@@ -138,7 +129,7 @@ export function ArchiveHome() {
       label: "Connected families",
       value: clusters?.length,
       icon: Network,
-      to: studioUrl({ view: "clusters" }),
+      to: "/dashboard",
     },
     { label: "Living relatives", value: stats?.alive, icon: BookOpen, to: "/data?status=living" },
   ];
@@ -200,14 +191,18 @@ export function ArchiveHome() {
           </Link>
         </div>
         <div className="atlas-grid">
-          {chartChoices.map((choice) => (
-            <Link className="atlas-card" to={studioUrl({ view: choice.view })} key={choice.view}>
-              <ChartPreview view={choice.view} />
+          {chartChoices.map((preset) => (
+            <Link
+              className="atlas-card"
+              to={studioUrl({ view: "tree", treePreset: preset })}
+              key={preset}
+            >
+              <ChartPreview preset={preset} />
               <div className="atlas-copy">
                 <h3>
-                  {choice.title} <ArrowUpRight size={16} />
+                  {TREE_PRESETS[preset].label} <ArrowUpRight size={16} />
                 </h3>
-                <p>{choice.description}</p>
+                <p>{TREE_PRESETS[preset].description}</p>
               </div>
             </Link>
           ))}

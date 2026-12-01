@@ -86,33 +86,46 @@ Start in **Studio** and select a person or a connected family, or use a shortcut
 to choose a view. A **root** is the person whose ancestors or descendants the
 view starts from.
 
-| Key | View         | Use it to…                                                                                    |
-| --- | ------------ | --------------------------------------------------------------------------------------------- |
-| `1` | **Graph**    | Explore parent and partner links together. Use the branch buttons to narrow the view.         |
-| `2` | **Tree**     | Follow a root's descendants. Use **Change root** or double-click a person to start from them. |
-| `3` | **Pedigree** | Trace parents and earlier ancestors. Double-click a person to make them the new root.         |
-| `4` | **Grid**     | Scan and sort records. Click a row to inspect it; double-click to open its descendant tree.   |
-| `5` | **Fan**      | See the ancestors of the focused person in concentric rings.                                  |
-| `6` | **Sunburst** | Explore descendant branches in a radial chart.                                                |
-| `7` | **Galaxy**   | Browse connected groups sized by member count. Choose a group to explore its graph.           |
+| Key | View         | Use it to…                                                                              |
+| --- | ------------ | --------------------------------------------------------------------------------------- |
+| `1` | **Graph**    | Explore parent and partner links together. Use the branch buttons to narrow the view.   |
+| `2` | **Tree**     | Explore ancestors, descendants, spouses, and cousins around a person.                   |
+| `3` | **Pedigree** | Trace parents and earlier ancestors. Double-click a person to make them the new root.   |
+| `4` | **Grid**     | Scan and sort records. Click a row to inspect it; double-click to open its family tree. |
+
+In Tree, use **Tree layout** to choose **Family Branches** for both sides of
+the family, **Hourglass** for ancestors on one side and descendants on the other,
+**Descendants** to follow each child’s branch, or **Ancestors** to trace back
+from the focused person. Switching layouts keeps the same focus. Each preset
+remembers its own branch filters, direction, and branch spacing in this browser.
 
 On Graph, Tree, and Pedigree, use the zoom and fit controls to reframe the
 canvas. Click a node to inspect it, or select one person and `Shift`-click
-another to compare them. To put a photograph on someone’s tree card, open
+another to compare them. In **Tree**, clicking a spouse re-centers the chart on
+that person and shows both sides of the marriage. Click the focused person
+again to inspect them, or double-click anyone to make them the focus. To put a
+photograph on someone’s tree card, open
 their profile, find the image under **Photos & documents**, and choose **Use as
 portrait**. Names remain visible for people without a portrait.
 
 Open **Settings** in the chart toolbar, or **Chart settings** from the main
 navigation. **Person cards** controls portraits, names’ supporting details,
-size and color; **Canvas** controls the legend, grid, minimap and lineage
-highlighting; **Layout** controls spacing and tree depth. These preferences
+shape, finish, size and color; **Canvas** controls the legend, grid, minimap and
+lineage highlighting; **Layout** controls spacing, parent connector style and Tree direction. In Tree, set
+**Branch spacing** to **Separated** (the default) or **Wide** to give each
+branch its own lane across generations, or use **Compact** for tighter rows.
+**Connect children to → Marriage line** draws one link for a child whose parents
+share a visible marriage; **Each parent** draws separate links.
+**Family branches** sets ancestor and descendant generations independently
+and toggles spouses, spouses’ family branches, and siblings and cousins.
+Two ancestor generations reach first cousins. These preferences
 are saved in this browser. Turning portraits off does not change anyone’s
 profile photograph.
 
 Open **Export** and choose **Download PNG** for a visual chart or **Print / PDF** to
 open the browser print dialog, where you can select **Save as PDF** if
 available. Inspect the output before sharing it. A Studio URL can reopen the
-same view or focus on the same person in the **same family database**; it
+same view, Tree preset, or focused person in the **same family database**; it
 doesn't publish the family, carry local styling preferences, or grant access.
 
 ### Find a relationship

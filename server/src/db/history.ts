@@ -81,8 +81,15 @@ export function historyStateBefore(id: number): Snapshot {
   if (!row) throw new Error("History entry not found");
   const parsed = JSON.parse(gunzipSync(row.snapshot).toString());
   const version = parsed.version === undefined ? 1 : parsed.version;
-  const data = parsed.version === undefined ? { ...parsed, genealogy_source: [], citation: [] } : parsed.data;
-  if (!Number.isInteger(version) || version < 1 || version > SCHEMA_VERSION || !data || typeof data !== "object")
+  const data =
+    parsed.version === undefined ? { ...parsed, genealogy_source: [], citation: [] } : parsed.data;
+  if (
+    !Number.isInteger(version) ||
+    version < 1 ||
+    version > SCHEMA_VERSION ||
+    !data ||
+    typeof data !== "object"
+  )
     throw new Error("Unsupported or incomplete history snapshot");
   if (version < 3) for (const table of RECORD_TABLES) data[table] = [];
   if (version < 4) for (const table of PHOTO_TABLES) data[table] = [];

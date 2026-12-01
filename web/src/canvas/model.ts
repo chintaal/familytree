@@ -19,6 +19,8 @@ export interface FNode {
   side: string | null;
   sub: string | null;
   gen?: number;
+  /** Tree branch head PID; null identifies the focus and their partners. */
+  treeBranch?: string | null;
   role?: NodeRole;
   /** Absolute forest generation (0 = a root) — distinct from `gen`, which is
    * depth relative to the focused person in tree/pedigree views. */

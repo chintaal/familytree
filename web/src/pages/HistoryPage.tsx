@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api.ts";
 import { MutationError, QueryError } from "../components/QueryState.tsx";
+import { PageHeading } from "../components/icons.tsx";
 
 export function HistoryPage() {
   const qc = useQueryClient();
@@ -25,8 +26,11 @@ export function HistoryPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["backups"] }),
   });
   return (
-    <div className="page-stack" style={{ maxWidth: 980 }}>
-      <h1>History & backups</h1>
+    <div className="page-stack history-layout" style={{ maxWidth: 1200 }}>
+      <PageHeading name="history">History & backups</PageHeading>
+      <a className="btn history-jump" href="#complete-backups">
+        Go to backups
+      </a>
       <section className="card section-stack">
         <div className="section-heading">
           <h2>Recent changes</h2>
@@ -186,7 +190,7 @@ export function HistoryPage() {
           </ol>
         )}
       </section>
-      <section className="card section-stack">
+      <section id="complete-backups" tabIndex={-1} className="card section-stack">
         <div className="section-heading">
           <h2>Complete backups</h2>
           <button

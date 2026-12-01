@@ -86,7 +86,7 @@ export function PathFinderPage() {
         )}
       </div>
 
-      <div className="analytics-grid" style={{ maxWidth: 720 }}>
+      <div className="analytics-grid relationship-pickers">
         <div className="card" style={{ padding: 16 }}>
           <div style={{ fontSize: 12, color: "var(--color-muted)", marginBottom: 8 }}>Person A</div>
           {a ? (

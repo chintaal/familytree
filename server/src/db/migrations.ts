@@ -3,11 +3,26 @@ import type { DatabaseSync } from "node:sqlite";
 
 const MIGRATIONS = ["schema.sql", "citations.sql", "records.sql", "media-library.sql"];
 export const RECORD_TABLES = [
-  "field_definition", "field_option", "person_field_value", "person_name", "life_event",
-  "event_participant", "event_evidence", "family_link", "research_note", "research_evidence",
+  "field_definition",
+  "field_option",
+  "person_field_value",
+  "person_name",
+  "life_event",
+  "event_participant",
+  "event_evidence",
+  "family_link",
+  "research_note",
+  "research_evidence",
 ] as const;
 
-export const PHOTO_TABLES = ["photo_detail","photo_album","photo_album_item","photo_tag","photo_event","person_portrait"] as const;
+export const PHOTO_TABLES = [
+  "photo_detail",
+  "photo_album",
+  "photo_album_item",
+  "photo_tag",
+  "photo_event",
+  "person_portrait",
+] as const;
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
 

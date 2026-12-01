@@ -14,7 +14,8 @@ export interface FieldValueRow {
   fieldId: string;
   value: CustomFieldValue;
 }
-export type NameKind = "birth" | "married" | "adopted" | "nickname" | "alternate script" | "transliteration" | "other";
+export type NameKind =
+  "birth" | "married" | "adopted" | "nickname" | "alternate script" | "transliteration" | "other";
 export interface PersonName {
   id: string;
   pid: string;
@@ -25,8 +26,25 @@ export interface PersonName {
   usedFrom: string;
   usedUntil: string;
 }
-export type EventKind = "birth" | "naming" | "adoption" | "residence" | "migration" | "household" | "education" | "occupation" | "marriage" | "death" | "funeral" | "burial" | "cremation" | "other";
-export interface SourceReference { sourceId: string; locator: string }
+export type EventKind =
+  | "birth"
+  | "naming"
+  | "adoption"
+  | "residence"
+  | "migration"
+  | "household"
+  | "education"
+  | "occupation"
+  | "marriage"
+  | "death"
+  | "funeral"
+  | "burial"
+  | "cremation"
+  | "other";
+export interface SourceReference {
+  sourceId: string;
+  locator: string;
+}
 export interface LifeEvent {
   id: string;
   pid: string;
@@ -50,7 +68,16 @@ export interface ChronologyEntry {
   endDate: string;
   place: string;
   sortDate: string | null;
-  precision: "day" | "month" | "year" | "before" | "after" | "approximate" | "range" | "unparsed" | "unknown";
+  precision:
+    | "day"
+    | "month"
+    | "year"
+    | "before"
+    | "after"
+    | "approximate"
+    | "range"
+    | "unparsed"
+    | "unknown";
   preferred: boolean;
 }
 export type SocialLinkKind = "adoptive" | "step" | "foster" | "guardian";

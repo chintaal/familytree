@@ -1,21 +1,28 @@
-import { useCallback, useEffect, useMemo, useRef, useState, Suspense, lazy } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ContactRound } from "lucide-react";
 import type { Person } from "@ft/shared";
 import { boundedNeighborhood } from "../canvas/neighborhood.ts";
+import { buildFamilyTree } from "../canvas/familyTree.ts";
 import { exportVector, exportStage } from "../lib/chartExport.ts";
 import { QueryError } from "../components/QueryState.tsx";
 import { api } from "../lib/api.ts";
 import { genderColor, initials } from "../lib/format.ts";
 import { useViewPrefs, type ColorBy } from "../lib/viewPrefs.ts";
 import { useShortcut } from "../lib/shortcuts.ts";
-import { personUrl, relateUrl } from "../lib/links.ts";
+import {
+  personUrl,
+  readStudioView,
+  readTreePreset,
+  relateUrl,
+  type StudioView,
+} from "../lib/links.ts";
+import { TREE_PRESET_IDS, TREE_PRESETS, type TreePreset } from "../lib/treePresets.ts";
 import { pushRecentFocus } from "../lib/recentFocus.ts";
 import { FamilyCanvas } from "../canvas/FamilyCanvas.tsx";
 import {
   fromGraph,
-  fromTree,
   fromAncestors,
   enrichWithIndex,
   applyPathRoles,
@@ -29,15 +36,7 @@ import { Icon, type AppIconName } from "../components/icons.tsx";
 import { HoverTip } from "../components/HoverTip.tsx";
 import { ViewMenu } from "../components/ViewMenu.tsx";
 import { PersonPicker } from "../components/PersonPicker.tsx";
-import { EmptyState } from "../components/EmptyState.tsx";
-
-const FanChart = lazy(() => import("../viz/FanChart.tsx").then((m) => ({ default: m.FanChart })));
-const Sunburst = lazy(() => import("../viz/Sunburst.tsx").then((m) => ({ default: m.Sunburst })));
-const ClusterGalaxy = lazy(() =>
-  import("../viz/ClusterGalaxy.tsx").then((m) => ({ default: m.ClusterGalaxy })),
-);
-
-type View = "graph" | "tree" | "pedigree" | "grid" | "fan" | "sunburst" | "clusters";
+type View = StudioView;
 const EMPTY: FlowModel = { nodes: [], edges: [] };
 const VIEWS: { id: View; label: string; icon: AppIconName; description: string }[] = [
   {
@@ -50,7 +49,7 @@ const VIEWS: { id: View; label: string; icon: AppIconName; description: string }
     id: "tree",
     label: "Tree",
     icon: "tree",
-    description: "Descendant tree rooted at a chosen person",
+    description: "Explore ancestors, descendants, cousins, and both sides of a marriage",
   },
   {
     id: "pedigree",
@@ -64,26 +63,13 @@ const VIEWS: { id: View; label: string; icon: AppIconName; description: string }
     icon: "grid",
     description: "Searchable table of all family members",
   },
-  { id: "fan", label: "Fan", icon: "fan", description: "Radial ancestor fan chart" },
-  {
-    id: "sunburst",
-    label: "Sunburst",
-    icon: "sunburst",
-    description: "Zoomable descendant sunburst",
-  },
-  {
-    id: "clusters",
-    label: "Galaxy",
-    icon: "clusters",
-    description: "Every family in the forest, sized by member count",
-  },
 ];
 const CANVAS_VIEWS = new Set<View>(["graph", "tree", "pedigree"]);
 const COLOR_CYCLE: ColorBy[] = ["gender", "family", "generation", "side", "living"];
 
 export function StudioHub() {
   const navigate = useNavigate();
-  const { prefs, setPrefs } = useViewPrefs();
+  const { prefs, setPrefs, setTreePrefs } = useViewPrefs();
   const [params, setParams] = useSearchParams();
   const [selectedPid, setSelectedPid] = useState<string | null>(null);
   const chartStage = useRef<HTMLDivElement>(null);
@@ -116,14 +102,10 @@ export function StudioHub() {
   );
 
   // View state lives in the URL: refresh, back/forward, and deep links all keep their place.
-  const viewParam = params.get("view") as View | null;
-  const view: View = viewParam && VIEWS.some((v) => v.id === viewParam) ? viewParam : "graph";
-  const side =
-    params.get("side") ||
-    (view === "graph" && !params.get("cluster") && params.get("branch") !== "all"
-      ? branches[0]?.side
-      : "") ||
-    "";
+  const view = readStudioView(params);
+  const treePreset = readTreePreset(params);
+  const treePrefs = prefs.treeViews[treePreset];
+  const side = params.get("side") ?? "";
   const clusterParam = params.get("cluster") ?? "";
   const focusParam = params.get("focus") ?? "";
   const focusPid = focusParam || persons?.[0]?.pid || "";
@@ -148,10 +130,12 @@ export function StudioHub() {
     [setParams],
   );
 
-  const setView = useCallback((v: View) => patchParams({ view: v }), [patchParams]);
+  const setView = useCallback(
+    (v: View) => patchParams({ view: v, tree: treePreset === "branches" ? "" : treePreset }),
+    [patchParams, treePreset],
+  );
   const setSide = useCallback(
-    (s: string) =>
-      patchParams({ view: "graph", side: s, cluster: "", branch: s ? "" : "all" }, true),
+    (s: string) => patchParams({ view: "graph", side: s, cluster: "", branch: "" }, true),
     [patchParams],
   );
 
@@ -161,9 +145,9 @@ export function StudioHub() {
       processedFocus.current = pid;
 
       setSelectedPid(pid);
-      patchParams({ view: "tree", focus: pid });
+      patchParams({ view: "tree", focus: pid, tree: treePreset === "branches" ? "" : treePreset });
     },
-    [patchParams],
+    [patchParams, treePreset],
   );
   const focusPed = useCallback(
     (pid: string) => {
@@ -187,18 +171,15 @@ export function StudioHub() {
     setSelectedPid(pid);
   }, []);
 
-  // when the focused person changes (palette deep link, re-root), select them
-  // and align the graph branch — once per focus value, after people load
+  // A linked chart opens as an overview. Inspection follows a separate action.
   useEffect(() => {
-    if (!focusParam || !personMap.size) return;
+    if (!personMap.size) return;
     if (processedFocus.current === focusParam) return;
     processedFocus.current = focusParam;
-
-    setSelectedPid(focusParam);
+    setSelectedPid(null);
     const p = personMap.get(focusParam);
     if (p) pushRecentFocus(focusParam, p.name);
-    if (p?.whoseSide && p.whoseSide !== side) patchParams({ side: p.whoseSide }, true);
-  }, [focusParam, personMap, side, patchParams]);
+  }, [focusParam, personMap]);
 
   // relatives of the current selection — powers arrow-key navigation below
   const { data: selRelatives } = useQuery({
@@ -227,9 +208,6 @@ export function StudioHub() {
   useShortcut("Studio", "2", "Tree view", () => setView("tree"), [setView]);
   useShortcut("Studio", "3", "Pedigree view", () => setView("pedigree"), [setView]);
   useShortcut("Studio", "4", "Grid view", () => setView("grid"), [setView]);
-  useShortcut("Studio", "5", "Fan chart", () => setView("fan"), [setView]);
-  useShortcut("Studio", "6", "Sunburst", () => setView("sunburst"), [setView]);
-  useShortcut("Studio", "7", "Family galaxy", () => setView("clusters"), [setView]);
   useShortcut(
     "Studio",
     "f",
@@ -298,20 +276,19 @@ export function StudioHub() {
     prefs.showLegend,
     setPrefs,
   ]);
-  useShortcut(
-    "Studio",
-    "[",
-    "Decrease tree depth",
-    () => setPrefs({ treeDepth: Math.max(2, prefs.treeDepth - 1) }),
-    [prefs.treeDepth, setPrefs],
+  const changeDepth = useCallback(
+    (delta: number) => {
+      if (view === "tree") {
+        const field = treePreset === "ancestors" ? "ancestorDepth" : "descendantDepth";
+        setTreePrefs(treePreset, { [field]: Math.min(8, Math.max(0, treePrefs[field] + delta)) });
+      } else {
+        setPrefs({ treeDepth: Math.min(8, Math.max(2, prefs.treeDepth + delta)) });
+      }
+    },
+    [view, treePreset, treePrefs, prefs.treeDepth, setPrefs, setTreePrefs],
   );
-  useShortcut(
-    "Studio",
-    "]",
-    "Increase tree depth",
-    () => setPrefs({ treeDepth: Math.min(8, prefs.treeDepth + 1) }),
-    [prefs.treeDepth, setPrefs],
-  );
+  useShortcut("Studio", "[", "Decrease tree depth", () => changeDepth(-1), [changeDepth]);
+  useShortcut("Studio", "]", "Increase tree depth", () => changeDepth(1), [changeDepth]);
   useShortcut(
     "Studio",
     "arrowup",
@@ -362,29 +339,22 @@ export function StudioHub() {
     [selRelatives, selectedPid, selectPid],
   );
 
+  // Tree needs recorded links from the whole archive, including other branches.
+  const graphSide = view === "graph" ? side : "";
+  const graphCluster = view === "graph" ? clusterParam : "";
   const graphQ = useQuery({
-    queryKey: ["graph", side, clusterParam],
+    queryKey: ["graph", graphSide, graphCluster],
     queryFn: () =>
       api.graph({
-        side: side || undefined,
-        cluster: clusterParam ? Number(clusterParam) : undefined,
+        side: graphSide || undefined,
+        cluster: graphCluster ? Number(graphCluster) : undefined,
       }),
-    enabled: view === "graph" && !!stats?.total,
-  });
-  const treeQ = useQuery({
-    queryKey: ["tree", focusPid, prefs.treeDepth],
-    queryFn: () => api.tree(focusPid, prefs.treeDepth),
-    enabled: (view === "tree" || view === "sunburst") && !!focusPid,
+    enabled: (view === "graph" && !!stats?.total) || (view === "tree" && !!focusPid),
   });
   const pedQ = useQuery({
     queryKey: ["ancestors", focusPid, prefs.treeDepth],
     queryFn: () => api.ancestors(focusPid, prefs.treeDepth),
-    enabled: (view === "pedigree" || view === "fan") && !!focusPid,
-  });
-  const clustersQ = useQuery({
-    queryKey: ["clusters"],
-    queryFn: api.clusters,
-    enabled: view === "clusters",
+    enabled: view === "pedigree" && personMap.has(focusPid),
   });
   const relQ = useQuery({
     queryKey: ["rel", pathA, pathB],
@@ -415,21 +385,12 @@ export function StudioHub() {
     (a: string, b: string) => patchParams({ path: `${a}..${b}` }),
     [patchParams],
   );
-  const personNames = useMemo(
-    () => new Map((persons ?? []).map((p) => [p.pid, p.name])),
-    [persons],
-  );
-  const onSelectCluster = useCallback(
-    (id: number) => patchParams({ view: "graph", cluster: String(id), side: "" }),
-    [patchParams],
-  );
-
   const fullModel = useMemo<FlowModel>(() => {
     let m: FlowModel;
-    if (view === "graph") m = graphQ.data ? fromGraph(graphQ.data) : EMPTY;
-    else if (view === "tree")
-      m = treeQ.data ? fromTree(treeQ.data, prefs.treeLayout === "enhanced") : EMPTY;
-    else if (view === "pedigree") m = pedQ.data ? fromAncestors(pedQ.data) : EMPTY;
+    if (view === "graph" || view === "tree") {
+      m = graphQ.data ? fromGraph(graphQ.data) : EMPTY;
+      if (view === "tree") m = buildFamilyTree(m, focusPid, treePrefs);
+    } else if (view === "pedigree") m = pedQ.data ? fromAncestors(pedQ.data) : EMPTY;
     else return EMPTY;
 
     if (personIndex.size) m = enrichWithIndex(m, personIndex);
@@ -454,11 +415,11 @@ export function StudioHub() {
   }, [
     view,
     graphQ.data,
-    treeQ.data,
     pedQ.data,
     personMap,
     personIndex,
-    prefs.treeLayout,
+    focusPid,
+    treePrefs,
     pathPids,
     pathA,
     pathB,
@@ -466,13 +427,29 @@ export function StudioHub() {
 
   const requested = Number(params.get("limit"));
   const limit = Number.isSafeInteger(requested) && requested > 0 ? Math.max(120, requested) : 120;
-  const model = useMemo(
-    () =>
-      view === "graph"
-        ? boundedNeighborhood(fullModel, [...pathPids, focusParam], limit)
-        : fullModel,
-    [fullModel, pathPids, focusParam, limit, view],
-  );
+  const model = useMemo(() => {
+    if (view === "tree") return boundedNeighborhood(fullModel, [focusPid, ...pathPids], limit);
+    if (view === "graph") return boundedNeighborhood(fullModel, [...pathPids, focusParam], limit);
+    return fullModel;
+  }, [fullModel, pathPids, focusPid, focusParam, limit, view]);
+  const partners = useMemo(() => {
+    const ids = new Set<string>();
+    for (const edge of fullModel.edges) {
+      if (edge.kind !== "spouse") continue;
+      ids.add(edge.source);
+      ids.add(edge.target);
+    }
+    return ids;
+  }, [fullModel.edges]);
+  const selectChartPerson = (pid: string | null) => {
+    if (view === "tree" && pid && pid !== focusPid && partners.has(pid)) {
+      processedFocus.current = pid;
+      const person = personMap.get(pid);
+      if (person) pushRecentFocus(pid, person.name);
+      setSelectedPid(null);
+      patchParams({ focus: pid, path: "" });
+    } else selectPid(pid);
+  };
   const omitted = fullModel.nodes.length - model.nodes.length;
   const asList = params.get("display") === "list" && CANVAS_VIEWS.has(view);
   const pathFocus = useMemo(
@@ -480,30 +457,33 @@ export function StudioHub() {
     [model, pathPids],
   );
 
-  const dir = view === "pedigree" ? "LR" : "TB";
+  const dir = view === "tree" ? treePrefs.direction : view === "pedigree" ? "LR" : "TB";
   const activeQuery = {
     graph: graphQ,
-    tree: treeQ,
-    sunburst: treeQ,
+    tree: graphQ,
     pedigree: pedQ,
-    fan: pedQ,
-    clusters: clustersQ,
     grid: peopleQuery,
   }[view];
   const busy = activeQuery.isFetching;
   const rootPerson = personMap.get(focusPid);
   const rootName = rootPerson?.name ?? focusPid;
   const reRoot = view === "pedigree" ? focusPed : focusTree;
-  const exportName = (view === "graph" ? `graph-${side || "all"}` : `${view}-${rootName}`)
+  const exportName = (
+    view === "graph"
+      ? `graph-${side || "all"}`
+      : `${view === "tree" ? treePreset : view}-${rootName}`
+  )
     .replace(/[^\w-]+/g, "_")
     .toLowerCase();
 
   const hint =
     view === "grid"
-      ? "Click a row to inspect · double-click for descendant tree · click headers to sort"
-      : view === "pedigree"
-        ? "Click a node to inspect · double-click to re-root the pedigree · shift-click a second node to relate them"
-        : "Click a node to inspect · double-click to grow a tree from it · shift-click a second node to relate them";
+      ? "Click a row to inspect · double-click for family tree · click headers to sort"
+      : view === "tree"
+        ? "Click a spouse to see both sides of their family · double-click any person to re-center"
+        : view === "pedigree"
+          ? "Click a node to inspect · double-click to re-root the pedigree · shift-click a second node to relate them"
+          : "Click a node to inspect · double-click to grow a tree from it · shift-click a second node to relate them";
 
   const loadError = statsQuery.error || peopleQuery.error || activeQuery.error;
   if (loadError)
@@ -518,15 +498,7 @@ export function StudioHub() {
       />
     );
   return (
-    <div
-      style={{
-        position: "relative",
-        flex: 1,
-        minHeight: 0,
-        display: "flex",
-        flexDirection: "column",
-      }}
-    >
+    <div className="studio-workspace">
       {/* Toolbar stays above the stage so the inspector cannot cover chart actions. */}
       <div
         className="studio-toolbar no-print"
@@ -622,7 +594,27 @@ export function StudioHub() {
           </div>
         )}
 
-        {(view === "tree" || view === "pedigree" || view === "sunburst" || view === "fan") && (
+        {view === "tree" && (
+          <label className="tree-preset-picker panel">
+            <span>Tree layout</span>
+            <select
+              className="studio-branch-select"
+              value={treePreset}
+              title={TREE_PRESETS[treePreset].description}
+              onChange={(e) => {
+                const preset = e.target.value as TreePreset;
+                patchParams({ view: "tree", tree: preset === "branches" ? "" : preset });
+              }}
+            >
+              {TREE_PRESET_IDS.map((id) => (
+                <option value={id} key={id}>
+                  {TREE_PRESETS[id].label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {(view === "tree" || view === "pedigree") && !!persons?.length && (
           <RootChip
             person={rootPerson}
             fallbackName={rootName}
@@ -639,7 +631,7 @@ export function StudioHub() {
             alignItems: "center",
           }}
         >
-          {CANVAS_VIEWS.has(view) && (
+          {CANVAS_VIEWS.has(view) && model.nodes.length > 0 && (
             <button
               className="btn btn-sm"
               aria-pressed={asList}
@@ -648,7 +640,7 @@ export function StudioHub() {
               {asList ? "Chart" : "List"}
             </button>
           )}
-          {view !== "grid" && !asList && (
+          {CANVAS_VIEWS.has(view) && !asList && model.nodes.length > 0 && (
             <details
               className="vector-actions"
               onBlur={(e) => {
@@ -714,21 +706,30 @@ export function StudioHub() {
               </div>
             </details>
           )}
-          {view !== "grid" && view !== "clusters" && <ViewMenu showDepth={view !== "graph"} />}
-          {busy && (
-            <div
-              className="panel"
-              style={{ padding: "7px 12px", fontSize: 12.5, color: "var(--color-muted)" }}
-            >
-              Laying out…
-            </div>
+          {view !== "grid" && (
+            <ViewMenu
+              key={view}
+              treePreset={view === "tree" ? treePreset : undefined}
+              showDepth={view === "pedigree"}
+            />
           )}
-          {CANVAS_VIEWS.has(view) && (
-            <div
-              className="panel"
-              style={{ padding: "7px 12px", fontSize: 12.5, color: "var(--color-muted)" }}
+          {CANVAS_VIEWS.has(view) && rootPerson && (view !== "graph" || focusParam) && (
+            <button
+              className="btn btn-sm studio-inspect-action"
+              aria-label={`Inspect ${rootPerson.name}`}
+              aria-pressed={selectedPid === focusPid}
+              onClick={() => selectPid(selectedPid === focusPid ? null : focusPid)}
             >
-              {model.nodes.length} nodes
+              <ContactRound size={15} aria-hidden="true" /> Inspect
+            </button>
+          )}
+          {CANVAS_VIEWS.has(view) && (model.nodes.length > 0 || busy) && (
+            <div className="studio-chart-count">
+              <span role="status">
+                {busy && !model.nodes.length
+                  ? "Loading chart…"
+                  : `${model.nodes.length} ${model.nodes.length === 1 ? "person" : "people"}`}
+              </span>
               {omitted > 0 && (
                 <button
                   className="expand-neighborhood"
@@ -774,13 +775,33 @@ export function StudioHub() {
           />
         )}
 
-        {asList && (
+        {CANVAS_VIEWS.has(view) && !busy && !!stats && !!persons && !model.nodes.length && (
+          <div className="studio-empty card">
+            <h1>{stats.total ? "No people in this chart" : "Start your family tree"}</h1>
+            <p className="muted">
+              {stats.total
+                ? "Choose a different person or clear the branch filter."
+                : "Add a person to start connecting your family."}
+            </p>
+            <button
+              className="btn btn-primary"
+              onClick={() =>
+                stats.total
+                  ? patchParams({ focus: "", side: "", cluster: "", path: "" })
+                  : patchParams({ new: "1" })
+              }
+            >
+              {stats.total ? "Reset chart selection" : "Add the first person"}
+            </button>
+          </div>
+        )}
+        {asList && model.nodes.length > 0 && (
           <div className="chart-record-list">
             <h2>People in this chart</h2>
             <ul>
               {model.nodes.map((n) => (
                 <li key={n.id}>
-                  <button onClick={() => selectPid(n.id)}>{n.name}</button>
+                  <button onClick={() => selectChartPerson(n.id)}>{n.name}</button>
                   <span>
                     {[n.id, n.dob, n.sub !== n.id ? n.sub : null].filter(Boolean).join(" · ")}
                   </span>
@@ -789,93 +810,27 @@ export function StudioHub() {
             </ul>
           </div>
         )}
-        {CANVAS_VIEWS.has(view) && !asList && (
+        {CANVAS_VIEWS.has(view) && !asList && model.nodes.length > 0 && (
           <FamilyCanvas
             model={model}
             dir={dir}
             selectedId={selectedPid}
-            onSelect={selectPid}
+            onSelect={selectChartPerson}
             onFocus={reRoot}
             onRelate={relate}
             focusSet={pathFocus}
             exportName={exportName}
-            layoutMode={
-              (view === "tree" || view === "pedigree") && prefs.treeLayout === "enhanced"
-                ? "binary"
-                : "dagre"
-            }
+            layoutMode={view === "pedigree" && prefs.treeLayout === "enhanced" ? "binary" : "dagre"}
             ancestorMode={view === "pedigree"}
+            treeLayout={
+              view === "tree"
+                ? {
+                    branchSpacing: treePrefs.branchSpacing,
+                    reverse: treePreset === "ancestors",
+                  }
+                : undefined
+            }
           />
-        )}
-
-        {view === "fan" && (
-          <Suspense
-            fallback={
-              <div style={{ padding: 40, color: "var(--color-muted)" }}>Loading fan chart…</div>
-            }
-          >
-            {pedQ.data ? (
-              <FanChart
-                root={pedQ.data}
-                colorBy={prefs.colorBy}
-                personIndex={personIndex}
-                onSelect={selectPid}
-                onFocus={focusPed}
-              />
-            ) : (
-              <EmptyState
-                icon="fan"
-                title="Pick someone to root the fan"
-                description="Search with ⌘K or open the pedigree view and double-click a person."
-              />
-            )}
-          </Suspense>
-        )}
-
-        {view === "sunburst" && (
-          <Suspense
-            fallback={
-              <div style={{ padding: 40, color: "var(--color-muted)" }}>Loading sunburst…</div>
-            }
-          >
-            {treeQ.data ? (
-              <Sunburst
-                root={treeQ.data}
-                colorBy={prefs.colorBy}
-                personIndex={personIndex}
-                onSelect={selectPid}
-                onFocus={focusTree}
-              />
-            ) : (
-              <EmptyState
-                icon="sunburst"
-                title="Pick someone to root the sunburst"
-                description="Search with ⌘K or open the tree view and double-click a person."
-              />
-            )}
-          </Suspense>
-        )}
-
-        {view === "clusters" && (
-          <Suspense
-            fallback={
-              <div style={{ padding: 40, color: "var(--color-muted)" }}>Loading family galaxy…</div>
-            }
-          >
-            {clustersQ.data?.length ? (
-              <ClusterGalaxy
-                clusters={clustersQ.data}
-                onSelectCluster={onSelectCluster}
-                personNames={personNames}
-              />
-            ) : (
-              <EmptyState
-                icon="clusters"
-                title="No families to show"
-                description="Import a workbook or add people to see the family galaxy."
-              />
-            )}
-          </Suspense>
         )}
 
         {relQ.data && pathA && pathB && (

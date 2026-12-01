@@ -8,6 +8,7 @@ import { api } from "../lib/api.ts";
 import { PersonContextMenu } from "../components/PersonContextMenu.tsx";
 import { personUrl } from "../lib/links.ts";
 import { baseColumns, directoryFields, directoryRows } from "../lib/directory.ts";
+import { PageHeading } from "../components/icons.tsx";
 
 const DEFAULT_COLUMNS = "dob,place,whoseSide,alive";
 const PAGE_SIZE = 50;
@@ -99,12 +100,12 @@ export function DataGridPage() {
   return (
     <div className="directory-page">
       <div className="directory-heading">
-        <h1>People</h1>
-        <span className="chip">{people.data?.length.toLocaleString() ?? "…"} records</span>
+        <PageHeading name="people">People</PageHeading>
+        {people.data && <span className="chip">{people.data.length.toLocaleString()} records</span>}
       </div>
       <div className="directory-controls">
         <label className="directory-search">
-          <Search size={17} />
+          <Search size={17} aria-hidden="true" />
           <input
             aria-label="Search directory"
             placeholder="Name, ID, place or branch"
@@ -170,10 +171,16 @@ export function DataGridPage() {
                 </th>
                 {visible.map((id) => (
                   <td key={id}>
-                    {cell(p, id) ?? (
-                      <span aria-label="Unrecorded" className="muted">
-                        —
+                    {id === "alive" && p.alive !== null ? (
+                      <span className="directory-status" data-living={p.alive}>
+                        {cell(p, id)}
                       </span>
+                    ) : (
+                      (cell(p, id) ?? (
+                        <span aria-label="Unrecorded" className="muted">
+                          —
+                        </span>
+                      ))
                     )}
                   </td>
                 ))}

@@ -60,6 +60,51 @@ test("person edits prevent missing refs, self links, invalid dates and ancestry 
   assert.equal(getPerson(b.pid)!.fatherPid, a.pid);
 });
 
+test("reviewed profile edits preserve unrelated writes and reject conflicts without adding history", async () => {
+  const person = await create({ name: "Concurrent profile", place: "Original place" });
+  const path = `/persons/${person.pid}`;
+  const patch = (changes: object, previous: object) => call(path, "PATCH", { changes, previous });
+
+  assert.equal((await call(path, "PUT", { place: "Elsewhere" })).status, 200);
+  const edit = { comment: "Saved from the first editor", alive: false };
+  const previous = { comment: null, alive: null };
+  const saved = await patch(edit, previous);
+  assert.equal(saved.status, 200);
+  assert.equal((await saved.json()).place, "Elsewhere");
+  const historyCount = (await read("/history")).length;
+
+  assert.equal((await patch(edit, previous)).status, 200);
+  assert.equal(
+    (await patch({ place: "Old draft", alive: true }, { place: "Original place", alive: false }))
+      .status,
+    409,
+  );
+  assert.equal((await patch({ alive: true }, {})).status, 400);
+  assert.equal((await read(path)).alive, false);
+  assert.equal((await read("/history")).length, historyCount);
+});
+
+test("an update whose body arrives after a deletion returns 404", async () => {
+  const person = await create({ name: "Delete during update" });
+  const path = `/persons/${person.pid}`;
+  let body!: ReadableStreamDefaultController<Uint8Array>;
+  const update = app.request(
+    new Request(`http://localhost/api${path}`, {
+      method: "PUT",
+      body: new ReadableStream<Uint8Array>({
+        start: (controller) => {
+          body = controller;
+        },
+      }),
+      duplex: "half",
+    } as RequestInit),
+  );
+  assert.equal((await call(path, "DELETE")).status, 200);
+  body.enqueue(new TextEncoder().encode(JSON.stringify({ name: "Stale edit" })));
+  body.close();
+  assert.equal((await update).status, 404);
+});
+
 test("multiple marriages participate in graph paths and deletion clears primary links", async () => {
   const a = await create({ name: "Partner A" }),
     b = await create({ name: "Partner B" }),

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fromRelationshipPath, computeLineage, type FlowModel } from "../src/canvas/model.ts";
-import { studioUrl, relateUrl } from "../src/lib/links.ts";
+import { studioUrl, relateUrl, readStudioView, readTreePreset } from "../src/lib/links.ts";
 
 test("relationship paths orient parent edges consistently and mark endpoints", () => {
   const model = fromRelationshipPath(
@@ -25,6 +25,22 @@ test("relationship paths orient parent edges consistently and mark endpoints", (
     model.nodes.map((n) => n.role),
     ["endpoint-a", "path", "endpoint-b"],
   );
+});
+
+test("Tree preset links and former chart bookmarks resolve to active views", () => {
+  assert.equal(
+    studioUrl({ view: "tree", treePreset: "hourglass", focus: "P1" }),
+    "/?view=tree&tree=hourglass&focus=P1",
+  );
+  for (const [legacy, view, preset] of [
+    ["fan", "tree", "ancestors"],
+    ["sunburst", "tree", "descendants"],
+    ["clusters", "graph", "branches"],
+  ]) {
+    const params = new URLSearchParams({ view: legacy, focus: "P1" });
+    assert.equal(readStudioView(params), view);
+    assert.equal(readTreePreset(params), preset);
+  }
 });
 
 test("lineage traversal terminates on cycles without including disconnected nodes", () => {

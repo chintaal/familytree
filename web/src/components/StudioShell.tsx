@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   TreeDeciduous,
@@ -24,7 +24,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useTheme } from "../lib/theme.ts";
-import { personUrl, studioUrl } from "../lib/links.ts";
+import { personUrl, readStudioView, readTreePreset, studioUrl } from "../lib/links.ts";
 import { CommandPalette } from "./CommandPalette.tsx";
 import { ShortcutHelp } from "./ShortcutHelp.tsx";
 import { PersonForm } from "./PersonForm.tsx";
@@ -61,6 +61,7 @@ export function StudioShell() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
   const viewPrefs = useViewPrefsState();
   const params = new URLSearchParams(location.search);
   const adding = params.get("new") === "1";
@@ -74,6 +75,10 @@ export function StudioShell() {
         : location.pathname.startsWith("/cousins/")
           ? browse[3]
           : manage[1]));
+  const pagePath = location.pathname;
+  useEffect(() => {
+    mainRef.current?.scrollTo(0, 0);
+  }, [pagePath, chart]);
   const cancelCreate = () => {
     if (location.state?.addPersonFrom) navigate(-1);
     else
@@ -210,8 +215,8 @@ export function StudioShell() {
               <Menu size={21} />
             </button>
             <div className="archive-crumb">
-              <span>Workspace</span>
-              <ChevronRight size={14} />
+              <span>{browse.includes(current) ? "Archive" : "Workspace"}</span>
+              <ChevronRight size={14} aria-hidden="true" />
               <strong>{current.label}</strong>
             </div>
             <button
@@ -228,6 +233,7 @@ export function StudioShell() {
             </button>
           </header>
           <main
+            ref={mainRef}
             id="main-content"
             tabIndex={-1}
             className={chart ? "chart-workspace" : "page-workspace"}
@@ -256,7 +262,15 @@ export function StudioShell() {
           onToggleTheme={toggle}
         />
         <ShortcutHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
-        {settingsOpen && <ChartSettings showDepth onClose={() => setSettingsOpen(false)} />}
+        {settingsOpen && (
+          <ChartSettings
+            showDepth
+            treePreset={
+              chart && readStudioView(params) === "tree" ? readTreePreset(params) : undefined
+            }
+            onClose={() => setSettingsOpen(false)}
+          />
+        )}
       </div>
     </ViewPrefsContext.Provider>
   );

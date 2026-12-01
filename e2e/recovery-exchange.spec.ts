@@ -18,13 +18,11 @@ test("map external columns, undo one profile edit and read an audience-filtered 
   await page.goto("/import-export");
   await page.getByRole("radio", { name: /Add\/update records/ }).check();
   await page.getByLabel("Choose source columns manually").check();
-  await page
-    .getByLabel("Choose family data file")
-    .setInputFiles({
-      name: "outside.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from(`ID,Full name,Unknown extra\n${pid},Beth Mapped,ignore\n`),
-    });
+  await page.getByLabel("Choose family data file").setInputFiles({
+    name: "outside.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(`ID,Full name,Unknown extra\n${pid},Beth Mapped,ignore\n`),
+  });
   await page.getByLabel("ID (column 1)", { exact: true }).selectOption("pid");
   await page.getByLabel("Full name (column 2)", { exact: true }).selectOption("name");
   await page.getByRole("button", { name: "Preview mapped updates" }).click();

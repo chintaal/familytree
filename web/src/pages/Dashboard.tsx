@@ -195,9 +195,12 @@ export function Dashboard() {
               Browse all people
             </IconLabel>
           </button>
-          <button className="btn" onClick={() => navigate(studioUrl({ view: "clusters" }))}>
-            <IconLabel name="clusters" size={15}>
-              Explore the family galaxy
+          <button
+            className="btn"
+            onClick={() => navigate(studioUrl({ view: "tree", focus: clusters?.[0]?.rootPids[0] }))}
+          >
+            <IconLabel name="tree" size={15}>
+              Explore the family tree
             </IconLabel>
           </button>
           <button className="btn" onClick={() => navigate("/path")}>

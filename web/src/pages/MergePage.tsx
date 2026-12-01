@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { PersonPicker } from "../components/PersonPicker.tsx";
 import { api } from "../lib/api.ts";
 import { MutationError } from "../components/QueryState.tsx";
+import { PageHeading } from "../components/icons.tsx";
 import type { MergePlan } from "@ft/shared";
 
 export function MergePage() {
@@ -48,7 +49,7 @@ export function MergePage() {
         : String(value);
   return (
     <div className="page-stack" style={{ maxWidth: 960 }}>
-      <h1>Merge duplicate people</h1>
+      <PageHeading name="quality">Merge duplicate people</PageHeading>
       <p className="muted">
         Keep one person ID and move the other person’s family links, photos and documents into it.
         Review differences before merging. You can restore the previous family state from{" "}

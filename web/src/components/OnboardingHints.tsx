@@ -17,8 +17,8 @@ const TIPS = [
     body: 'Open the View menu and try "Color by: Family" or "Generation" to see the tree differently.',
   },
   {
-    title: "See the whole forest",
-    body: "The Galaxy view shows every family as a bubble sized by how many people are in it.",
+    title: "Try another tree layout",
+    body: "Use the Tree layout picker to switch between Family Branches, Hourglass, Ancestors, and Descendants.",
   },
 ];
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Person, PersonView, Gender } from "@ft/shared";
 import { MutationError } from "./QueryState.tsx";
@@ -15,20 +15,23 @@ interface Props {
 }
 
 function Seg<T extends string | number>({
+  label,
   value,
   onChange,
   options,
 }: {
+  label: string;
   value: T;
   onChange: (v: T) => void;
   options: { value: T; label: string; color?: string }[];
 }) {
   return (
-    <div className="seg" style={{ width: "100%" }}>
+    <div className="seg" role="group" aria-labelledby={label} style={{ width: "100%" }}>
       {options.map((o) => (
         <button
           key={String(o.value)}
           type="button"
+          aria-pressed={o.value === value}
           className={"seg-item" + (o.value === value ? " active" : "")}
           style={{
             flex: 1,
@@ -46,7 +49,9 @@ function Seg<T extends string | number>({
 
 export function PersonForm({ mode, initial, onDone, onCancel, onDeleted }: Props) {
   const qc = useQueryClient();
-  const [draft, setDraft] = useState<Partial<Person>>(() => ({
+  const genderLabelId = useId();
+  const statusLabelId = useId();
+  const [original] = useState<Partial<Person>>(() => ({
     name: initial?.name ?? "",
     gender: initial?.gender ?? "U",
     dob: initial?.dob ?? null,
@@ -60,6 +65,7 @@ export function PersonForm({ mode, initial, onDone, onCancel, onDeleted }: Props
     identity: initial?.identity ?? null,
     comment: initial?.comment ?? null,
   }));
+  const [draft, setDraft] = useState(original);
   const [names, setNames] = useState({
     father: initial?.fatherName ?? null,
     mother: initial?.motherName ?? null,
@@ -68,11 +74,16 @@ export function PersonForm({ mode, initial, onDone, onCancel, onDeleted }: Props
 
   const set = (patch: Partial<Person>) => setDraft((d) => ({ ...d, ...patch }));
   const refreshAll = () => qc.invalidateQueries();
+  const changed = (Object.keys(draft) as (keyof Person)[]).filter(
+    (key) => draft[key] !== original[key],
+  );
 
   const save = useMutation({
     mutationFn: async () => {
       if (mode === "create") return api.createPerson(draft);
-      return api.updatePerson(initial!.pid, draft);
+      const changes = Object.fromEntries(changed.map((key) => [key, draft[key]]));
+      const previous = Object.fromEntries(changed.map((key) => [key, original[key]]));
+      return api.patchPerson(initial!.pid, changes, previous);
     },
     onSuccess: (res) => {
       refreshAll();
@@ -95,24 +106,33 @@ export function PersonForm({ mode, initial, onDone, onCancel, onDeleted }: Props
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (draft.name?.trim()) save.mutate();
+        if (
+          draft.name?.trim() &&
+          !save.isPending &&
+          !remove.isPending &&
+          (mode === "create" || changed.length)
+        )
+          save.mutate();
       }}
-      style={{ display: "flex", flexDirection: "column", gap: 14 }}
+      className="person-form"
     >
       <label className="field">
         <span>Full name</span>
         <input
           className="input"
           autoFocus
+          required
+          maxLength={300}
           value={draft.name ?? ""}
           placeholder="e.g. Anita Sharma"
           onChange={(e) => set({ name: e.target.value })}
         />
       </label>
 
-      <label className="field">
-        <span>Gender</span>
+      <div className="field">
+        <span id={genderLabelId}>Gender</span>
         <Seg<Gender>
+          label={genderLabelId}
           value={(draft.gender ?? "U") as Gender}
           onChange={(v) => set({ gender: v })}
           options={[
@@ -121,7 +141,7 @@ export function PersonForm({ mode, initial, onDone, onCancel, onDeleted }: Props
             { value: "U", label: "Unknown" },
           ]}
         />
-      </label>
+      </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
         <label className="field">
@@ -154,9 +174,10 @@ export function PersonForm({ mode, initial, onDone, onCancel, onDeleted }: Props
         />
       </label>
 
-      <label className="field">
-        <span>Living status</span>
+      <div className="field">
+        <span id={statusLabelId}>Living status</span>
         <Seg<string>
+          label={statusLabelId}
           value={aliveValue}
           onChange={(v) => set({ alive: v === "U" ? null : v === "Y" })}
           options={[
@@ -165,98 +186,108 @@ export function PersonForm({ mode, initial, onDone, onCancel, onDeleted }: Props
             { value: "U", label: "Unknown" },
           ]}
         />
-      </label>
-
-      <hr className="divider" />
-
-      <label className="field">
-        <span>Father</span>
-        <PersonPicker
-          value={draft.fatherPid ?? null}
-          valueName={names.father}
-          excludePid={initial?.pid}
-          onChange={(pid, name) => {
-            set({ fatherPid: pid });
-            setNames((n) => ({ ...n, father: name }));
-          }}
-        />
-      </label>
-      <label className="field">
-        <span>Mother</span>
-        <PersonPicker
-          value={draft.motherPid ?? null}
-          valueName={names.mother}
-          excludePid={initial?.pid}
-          onChange={(pid, name) => {
-            set({ motherPid: pid });
-            setNames((n) => ({ ...n, mother: name }));
-          }}
-        />
-      </label>
-      <label className="field">
-        <span>Primary spouse</span>
-        <PersonPicker
-          value={draft.spousePid ?? null}
-          valueName={names.spouse}
-          excludePid={initial?.pid}
-          onChange={(pid, name) => {
-            set({ spousePid: pid });
-            setNames((n) => ({ ...n, spouse: name }));
-          }}
-        />
-      </label>
-
-      <div className="form-row">
-        <label className="field grow">
-          <span>Sibling number</span>
-          <input
-            className="input"
-            type="number"
-            min={1}
-            max={1000}
-            value={draft.siblingNumber ?? ""}
-            onChange={(e) => set({ siblingNumber: e.target.value ? Number(e.target.value) : null })}
-          />
-        </label>
-        <label className="field grow">
-          <span>Identity confirmed</span>
-          <select
-            className="input"
-            value={
-              draft.identity === null || draft.identity === undefined
-                ? ""
-                : draft.identity
-                  ? "yes"
-                  : "no"
-            }
-            onChange={(e) =>
-              set({ identity: e.target.value === "" ? null : e.target.value === "yes" })
-            }
-          >
-            <option value="">Unknown</option>
-            <option value="yes">Yes</option>
-            <option value="no">No</option>
-          </select>
-        </label>
       </div>
-      <label className="field">
-        <span>Comment</span>
-        <textarea
-          className="input"
-          rows={3}
-          value={draft.comment ?? ""}
-          onChange={(e) => set({ comment: e.target.value || null })}
-        />
-      </label>
+
+      <details className="person-form-details" open={mode === "edit"}>
+        <summary>Family links and additional details</summary>
+        <div className="person-form-details-body">
+          <label className="field">
+            <span>Father</span>
+            <PersonPicker
+              value={draft.fatherPid ?? null}
+              valueName={names.father}
+              excludePid={initial?.pid}
+              onChange={(pid, name) => {
+                set({ fatherPid: pid });
+                setNames((n) => ({ ...n, father: name }));
+              }}
+            />
+          </label>
+          <label className="field">
+            <span>Mother</span>
+            <PersonPicker
+              value={draft.motherPid ?? null}
+              valueName={names.mother}
+              excludePid={initial?.pid}
+              onChange={(pid, name) => {
+                set({ motherPid: pid });
+                setNames((n) => ({ ...n, mother: name }));
+              }}
+            />
+          </label>
+          <label className="field">
+            <span>Primary spouse</span>
+            <PersonPicker
+              value={draft.spousePid ?? null}
+              valueName={names.spouse}
+              excludePid={initial?.pid}
+              onChange={(pid, name) => {
+                set({ spousePid: pid });
+                setNames((n) => ({ ...n, spouse: name }));
+              }}
+            />
+          </label>
+
+          <div className="form-row">
+            <label className="field grow">
+              <span>Sibling number</span>
+              <input
+                className="input"
+                type="number"
+                min={1}
+                max={1000}
+                value={draft.siblingNumber ?? ""}
+                onChange={(e) =>
+                  set({ siblingNumber: e.target.value ? Number(e.target.value) : null })
+                }
+              />
+            </label>
+            <label className="field grow">
+              <span>Identity confirmed</span>
+              <select
+                className="input"
+                value={
+                  draft.identity === null || draft.identity === undefined
+                    ? ""
+                    : draft.identity
+                      ? "yes"
+                      : "no"
+                }
+                onChange={(e) =>
+                  set({ identity: e.target.value === "" ? null : e.target.value === "yes" })
+                }
+              >
+                <option value="">Unknown</option>
+                <option value="yes">Yes</option>
+                <option value="no">No</option>
+              </select>
+            </label>
+          </div>
+          <label className="field">
+            <span>Comment</span>
+            <textarea
+              className="input"
+              rows={3}
+              value={draft.comment ?? ""}
+              onChange={(e) => set({ comment: e.target.value || null })}
+            />
+          </label>
+        </div>
+      </details>
 
       <MutationError error={save.error || remove.error} />
 
-      <div style={{ display: "flex", gap: 10, marginTop: 4 }}>
+      <div className="person-form-actions">
         <button
           type="submit"
           className="btn btn-primary"
           style={{ flex: 1 }}
-          disabled={!draft.name?.trim() || save.isPending}
+          disabled={
+            !draft.name?.trim() ||
+            save.isPending ||
+            remove.isPending ||
+            (mode === "edit" && !changed.length)
+          }
         >
           {save.isPending ? "Saving…" : mode === "create" ? "Add person" : "Save changes"}
         </button>

@@ -171,7 +171,8 @@ function PersonProfile({ person }: { person: PersonView }) {
   const [explore, setExplore] = useState(false);
   useEffect(() => {
     const id = hash.slice(1);
-    if (sections.some(([key]) => key === id)) document.getElementById(id)?.scrollIntoView();
+    if (sections.some(([key]) => key === id))
+      document.getElementById(id)?.scrollIntoView({ block: "start", inline: "nearest" });
   }, [hash]);
   const births = events.data?.filter((e) => e.pid === pid && e.kind === "birth") ?? [];
   const birth = births.find((e) => e.preferred)?.date || person.dob;
@@ -213,7 +214,11 @@ function PersonProfile({ person }: { person: PersonView }) {
                   {person.place}
                 </span>
               )}
-              {births.length > 1 && <a href="#life">{births.length} birth accounts</a>}
+              {births.length > 1 && (
+                <Link to={{ search: params.toString(), hash: "#life" }}>
+                  {births.length} birth accounts
+                </Link>
+              )}
             </div>
           </div>
           <button className="btn profile-edit" onClick={() => setEditing(!editing)}>
@@ -224,7 +229,7 @@ function PersonProfile({ person }: { person: PersonView }) {
         </div>
         <nav className="profile-actions" aria-label="Explore family tree">
           <Link className="btn btn-primary" to={focusInView(pid, "tree")}>
-            <IconLabel name="tree">Descendant tree</IconLabel>
+            <IconLabel name="tree">Family tree</IconLabel>
           </Link>
           <Link className="btn" to={focusInView(pid, "pedigree")}>
             <IconLabel name="pedigree">Ancestors</IconLabel>
@@ -239,9 +244,13 @@ function PersonProfile({ person }: { person: PersonView }) {
       </header>
       <nav className="profile-sections no-print" aria-label="Profile sections">
         {sections.map(([id, label]) => (
-          <a key={id} href={`#${id}`}>
+          <Link
+            key={id}
+            to={{ search: params.toString(), hash: `#${id}` }}
+            aria-current={hash === `#${id}` ? "location" : undefined}
+          >
             {label}
-          </a>
+          </Link>
         ))}
       </nav>
       <div className="person-page">

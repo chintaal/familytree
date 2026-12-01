@@ -49,7 +49,7 @@ function invalidateAll(): void {
 api.route("/", citationRoutes(invalidateAll));
 api.route("/", customFieldRoutes(invalidateAll));
 api.route("/", lifeRecordRoutes(invalidateAll));
-api.route("/",photoRoutes(invalidateAll));
+api.route("/", photoRoutes(invalidateAll));
 
 function enrichPerson(pv: Omit<PersonView, "generation" | "clusterId">): PersonView {
   const derived = getDerived();
@@ -150,21 +150,53 @@ api.post("/persons", async (c) => {
   return c.json(enrichPerson(personView(person.pid)!), 201);
 });
 
-api.put("/persons/:pid", async (c) => {
-  const pid = c.req.param("pid");
-  if (!getPerson(pid)) return c.json({ error: "not found" }, 404);
-  const body = await c.req.json().catch(() => null);
-  const parsed = personInput.partial().safeParse(body);
-  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
-  const existing = getPerson(pid)!;
-  const merged = { ...existing, ...parsed.data };
+function savePersonUpdate(existing: Person, patch: z.infer<typeof personPatch>): PersonView {
+  const { pid } = existing;
+  if (Object.entries(patch).every(([key, value]) => existing[key as keyof Person] === value))
+    return enrichPerson(personView(pid)!);
+  const merged = { ...existing, ...patch };
   validatePerson(merged);
   change(`Edit ${existing.name} (${pid})`, () => {
-    updatePerson(pid, parsed.data as Partial<Person>);
+    updatePerson(pid, patch);
     setPrimarySpouse(pid, existing.spousePid, merged.spousePid);
   });
   invalidateAll();
-  return c.json(enrichPerson(personView(pid)!));
+  return enrichPerson(personView(pid)!);
+}
+
+const personPatch = personInput.partial();
+const reviewedPersonPatch = z.strictObject({
+  changes: personPatch.strict(),
+  previous: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])),
+});
+
+api.put("/persons/:pid", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const existing = getPerson(c.req.param("pid"));
+  if (!existing) return c.json({ error: "Person not found" }, 404);
+  const parsed = personPatch.safeParse(body);
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+  return c.json(savePersonUpdate(existing, parsed.data));
+});
+
+api.patch("/persons/:pid", async (c) => {
+  const { changes, previous } = reviewedPersonPatch.parse(await c.req.json());
+  const keys = Object.keys(changes) as (keyof typeof changes)[];
+  if (
+    keys.length !== Object.keys(previous).length ||
+    keys.some((key) => !Object.hasOwn(previous, key))
+  )
+    return c.json({ error: "Provide the previous value for every edited field" }, 400);
+  const existing = getPerson(c.req.param("pid"));
+  if (!existing) return c.json({ error: "Person not found" }, 404);
+  if (keys.some((key) => existing[key] !== previous[key] && existing[key] !== changes[key]))
+    return c.json(
+      {
+        error: "An edited field changed elsewhere. Reopen the editor to review the latest record.",
+      },
+      409,
+    );
+  return c.json(savePersonUpdate(existing, changes));
 });
 
 api.delete("/persons/:pid", (c) => {

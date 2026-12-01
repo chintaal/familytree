@@ -20,6 +20,7 @@ export async function canvasVector(
     right = -Infinity,
     bottom = -Infinity;
   const svg = document.createElementNS(namespace, "svg");
+  const canvasStyle = getComputedStyle(canvas);
   for (const node of nodes) {
     const data = node.data as PersonNodeData;
     left = Math.min(left, node.position.x);
@@ -39,21 +40,29 @@ export async function canvasVector(
       y: top - 24,
       width: right - left + 48,
       height: bottom - top + 48,
-      fill: "#fffefa",
+      fill: canvasStyle.getPropertyValue("--color-bg").trim() || "#fffefa",
     }),
   );
   for (const path of canvas.querySelectorAll<SVGPathElement>(".react-flow__edge-path")) {
     const d = path.getAttribute("d");
     if (!d) continue;
+    const style = getComputedStyle(path);
     svg.append(
       element("path", {
         d,
         fill: "none",
-        stroke: getComputedStyle(path).stroke,
-        "stroke-width": 2,
+        stroke: style.stroke,
+        "stroke-width": style.strokeWidth,
+        "stroke-dasharray": style.strokeDasharray,
       }),
     );
   }
+  const cards = new Map(
+    Array.from(canvas.querySelectorAll<HTMLElement>(".rf-card"), (card) => [
+      card.closest<HTMLElement>(".react-flow__node")?.dataset.id,
+      card,
+    ]),
+  );
   const portraits = new Map(
     Array.from(canvas.querySelectorAll<HTMLImageElement>(".rf-card__portrait"), (img) => [
       img.closest<HTMLElement>(".react-flow__node")?.dataset.id,
@@ -62,15 +71,29 @@ export async function canvasVector(
   );
   for (const [i, node] of nodes.entries()) {
     const data = node.data as PersonNodeData;
+    const card = cards.get(node.id);
+    const cardStyle = card && getComputedStyle(card);
+    const name = card?.querySelector(".rf-card__name");
+    const nameStyle = name && getComputedStyle(name);
+    const pill = canvas.dataset.nodeShape === "pill";
+    const padding = pill ? Math.round(data.nodeW * 0.12) : 14;
+    const radius = cardStyle ? Number.parseFloat(cardStyle.borderTopLeftRadius) : 16;
     const g = element("g", {
       transform: `translate(${node.position.x},${node.position.y})`,
-      "font-family": "sans-serif",
+      "font-family": nameStyle?.fontFamily || "sans-serif",
     });
     const clip = element("clipPath", { id: "person-" + i });
-    clip.append(element("rect", { x: 8, y: 4, width: data.nodeW - 16, height: data.nodeH - 8 }));
+    clip.append(
+      element("rect", {
+        x: padding,
+        y: 4,
+        width: data.nodeW - padding * 2,
+        height: data.nodeH - 8,
+      }),
+    );
     const text = element("g", { "clip-path": `url(#person-${i})` });
     const portrait = portraits.get(node.id);
-    let nameX = 14;
+    let nameX = padding;
     if (portrait && data.portraitUrl) {
       await portrait.decode().catch(() => undefined);
       if (portrait.naturalWidth && portrait.naturalHeight) {
@@ -96,21 +119,27 @@ export async function canvasVector(
           );
           text.append(
             element("image", {
-              x: 10,
+              x: padding,
               y: 7,
               width: 36,
               height: 36,
               href: thumb.toDataURL("image/png"),
             }),
           );
-          nameX = 54;
+          nameX = padding + 44;
         }
       }
     }
     text.append(
       element(
         "text",
-        { x: nameX, y: 30, "font-size": 16, "font-weight": 600, fill: "#183c29" },
+        {
+          x: nameX,
+          y: 30,
+          "font-size": 16,
+          "font-weight": 600,
+          fill: nameStyle?.color || "#183c29",
+        },
         data.name,
       ),
     );
@@ -119,7 +148,16 @@ export async function canvasVector(
     );
     detail.forEach((s, j) =>
       text.append(
-        element("text", { x: 14, y: 51 + j * 17, "font-size": 12, fill: "#43564b" }, String(s)),
+        element(
+          "text",
+          {
+            x: padding,
+            y: 51 + j * 17,
+            "font-size": 12,
+            fill: canvasStyle.getPropertyValue("--color-muted").trim() || "#43564b",
+          },
+          String(s),
+        ),
       ),
     );
     g.append(
@@ -127,9 +165,10 @@ export async function canvasVector(
       element("rect", {
         width: data.nodeW,
         height: data.nodeH,
-        rx: 9,
-        fill: "#f5f7ef",
-        stroke: "#77947b",
+        rx: Math.min(radius, data.nodeH / 2, data.nodeW / 2),
+        fill: cardStyle?.backgroundColor || "#f5f7ef",
+        stroke: cardStyle?.borderTopColor || "#77947b",
+        "stroke-width": cardStyle?.borderTopWidth || 1,
       }),
       clip,
       text,
